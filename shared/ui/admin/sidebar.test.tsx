@@ -47,6 +47,7 @@ test("menu search covers existing routes and favorites remain independent of nav
 			"/admin/jp-identity",
 			"/admin/meeting",
 			"/admin/access-logs",
+			"/admin/screen-captures",
 			"/admin/policy-documents",
 		]),
 	);

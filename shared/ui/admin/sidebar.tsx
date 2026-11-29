@@ -80,6 +80,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 			{ href: "/admin/jp-identity", label: "일본 신분증 심사" },
 			{ href: "/admin/reports", label: "프로필 신고 관리" },
 			{ href: "/admin/blacklist", label: "블랙리스트" },
+			{ href: "/admin/screen-captures", label: "화면 캡처 이력" },
 			{ href: "/admin/review-inbox", label: "검토 인박스" },
 			{
 				id: "community-automation",

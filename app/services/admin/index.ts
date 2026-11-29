@@ -13,6 +13,16 @@ export type {
   AdminAccessLogListResponse,
   AdminAccessLogMethod,
 } from './access-logs';
+export { screenCaptures, SCREEN_CAPTURE_OPTIONS } from './screen-captures';
+export type {
+  ScreenCaptureEventItem,
+  ScreenCaptureListParams,
+  ScreenCaptureListResponse,
+  ScreenCaptureUserSummary,
+  UserScreenCaptureHistoryParams,
+  UserScreenCaptureHistoryResponse,
+  UserScreenCaptureRole,
+} from './screen-captures';
 export { pushNotificationRegistry } from './push-notification-registry';
 export {
   pushGroups,
@@ -352,6 +362,7 @@ import { userAppearance, deletedFemales, userEngagement } from './users';
 import { matching, forceMatching } from './matching';
 import { pushNotifications, pushNotificationCatalog, aiChat, momentQuestions } from './messaging';
 import { accessLogs } from './access-logs';
+import { screenCaptures } from './screen-captures';
 import { pushNotificationRegistry } from './push-notification-registry';
 import {
 	backgroundPresets,
@@ -421,6 +432,7 @@ const AdminService = {
 	pushNotifications,
 	pushNotificationCatalog,
 	accessLogs,
+	screenCaptures,
 	pushNotificationRegistry,
 	aiChat,
 	backgroundPresets,

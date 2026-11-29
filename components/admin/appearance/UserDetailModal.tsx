@@ -37,12 +37,16 @@ import {
 } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
-import AdminService, { blacklist as blacklistApi } from "@/app/services/admin";
+import AdminService, {
+  blacklist as blacklistApi,
+  screenCaptures as screenCapturesApi,
+} from "@/app/services/admin";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldBan, RotateCcw } from "lucide-react";
 import { BlacklistRegisterModal } from "@/app/admin/blacklist/components/BlacklistRegisterModal";
 import { BlacklistReleaseDialog } from "@/app/admin/blacklist/components/BlacklistReleaseDialog";
 import { BlacklistHistoryTimeline } from "@/app/admin/blacklist/components/BlacklistHistoryTimeline";
+import { UserScreenCaptureHistory } from "@/components/admin/screen-captures/UserScreenCaptureHistory";
 import {
   formatDateWithoutTimezoneConversion,
   formatDateTimeWithoutTimezoneConversion,
@@ -267,12 +271,17 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
     }
   }, [userId, open]);
 
-  // 모달이 닫힐 때 상태 초기화
+  // 모달이 닫히거나 대상 회원이 바뀌면 상태 초기화
   useEffect(() => {
     if (!open) {
       setSelectedImage("");
+      setActiveTab("profile");
     }
   }, [open]);
+
+  useEffect(() => {
+    setActiveTab("profile");
+  }, [userId]);
   const [savingGrade, setSavingGrade] = useState(false);
 
   // 모달 상태
@@ -304,12 +313,24 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
     useState(false);
   // 계정 정지/해제 모달
   const [accountStatusModalOpen, setAccountStatusModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"profile" | "blacklist">(
-    "profile",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "profile" | "blacklist" | "captures"
+  >("profile");
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
+
+  const screenCaptureQuery = useQuery({
+    queryKey: ["screen-captures-user", userId, "summary"],
+    queryFn: () =>
+      screenCapturesApi.getUserHistory(userId as string, { limit: 1 }),
+    enabled: !!userId && open,
+    staleTime: 60_000,
+  });
+
+  const captureSummaryCount =
+    (screenCaptureQuery.data?.asCapturerCount ?? 0) +
+    (screenCaptureQuery.data?.asTargetCount ?? 0);
 
   const blacklistHistoryQuery = useQuery({
     queryKey: ["blacklist-history", userId],
@@ -1314,6 +1335,11 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
               <Tabs.List aria-label="목록 보기">
                 <Tabs.Tab id={"profile"}>{"기본 정보"}</Tabs.Tab>
                 <Tabs.Tab id={"blacklist"}>{"블랙리스트 이력"}</Tabs.Tab>
+                <Tabs.Tab id={"captures"}>
+                  {captureSummaryCount > 0
+                    ? `캡처 이력 (${captureSummaryCount})`
+                    : "캡처 이력"}
+                </Tabs.Tab>
               </Tabs.List>
             </Tabs>
           )}
@@ -1363,6 +1389,8 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
                   onRelease={() => setBlacklistReleaseDialogOpen(true)}
                 />
               ) : null
+            ) : activeTab === "captures" ? (
+              userId ? <UserScreenCaptureHistory userId={userId} /> : null
             ) : (
               <div className={"grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2"}>
                 {/* 프로필 이미지 섹션 */}

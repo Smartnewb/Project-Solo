@@ -16,6 +16,7 @@ import { sanitizeUrl } from '@/shared/lib/safe-url';
 import { ReportCard, UserInfoCard, Field, REPORT_STATUS_CHIP, getDirectionBadgeLabel } from "./report-parts";
 import { BlindAvatarSources } from "@/app/admin/users/blind-avatar-sources";
 import UserDetailModal, { type UserDetail, } from "@/components/admin/appearance/UserDetailModal";
+import { UserScreenCaptureHistory } from "@/components/admin/screen-captures/UserScreenCaptureHistory";
 // Evidence/profile image URLs are user-controlled; refuse javascript:/data: schemes.
 function openExternalUrl(url: string) {
     const safe = sanitizeUrl(url, { allowRelative: false });
@@ -763,6 +764,16 @@ function ReportsManagementContent() {
           <UserInfoCard title="신고자" user={selectedReport.reporter} email={selectedReport.reporter.email} phoneNumber={selectedReport.reporter.phoneNumber} onOpen={() => handleOpenUserDetailModal(selectedReport.reporter.id, selectedReport.reporter.country)}></UserInfoCard>
           <UserInfoCard title="피신고자" user={selectedReport.reported} email={selectedReport.reported.email} phoneNumber={selectedReport.reported.phoneNumber} onOpen={() => handleOpenUserDetailModal(selectedReport.reported.id, selectedReport.reported.country)}></UserInfoCard>
         </div>
+
+        <section className="rounded-xl border border-gray-200 p-4">
+          <h3 className="mb-3 text-base font-semibold">피신고자 화면 캡처 이력</h3>
+          <UserScreenCaptureHistory
+            key={`${selectedReport.reported.id}-${selectedReport.reported.country ?? 'default'}`}
+            userId={selectedReport.reported.id}
+            country={selectedReport.reported.country ?? undefined}
+            compact
+          />
+        </section>
 
         <section className="rounded-xl border border-gray-200 p-4">
           <h3 className="mb-3 text-base font-semibold">피신고자 사진 정보</h3>
