@@ -34,7 +34,7 @@ import {
 	ACCEPT_IMAGE_ATTR,
 	MAX_IMAGE_MB,
 	validateImageFile,
-} from "@/app/admin/ai-profiles/_shared/image-upload-constants";
+} from "@/shared/constants/image-upload-constants";
 import { getAdminErrorMessage } from "@/shared/lib/http/admin-fetch";
 import { useConfirm } from "@/shared/ui/admin/confirm-dialog";
 import { useToast } from "@/shared/ui/admin/toast";

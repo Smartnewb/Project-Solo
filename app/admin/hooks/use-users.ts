@@ -4,7 +4,6 @@ import AdminService from '@/app/services/admin';
 export const usersKeys = {
   all: ['admin', 'users'] as const,
   appearance: () => [...usersKeys.all, 'appearance'] as const,
-  deletedFemales: () => [...usersKeys.all, 'deletedFemales'] as const,
   engagement: () => [...usersKeys.all, 'engagement'] as const,
 };
 
@@ -460,35 +459,6 @@ export function useRevokeUserApproval() {
       AdminService.userAppearance.revokeUserApproval(params.userId, params.revokeReason),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: usersKeys.appearance() });
-    },
-  });
-}
-
-// --- deletedFemales ---
-
-export function useDeletedFemalesList(page: number = 1, limit: number = 20) {
-  return useQuery({
-    queryKey: [...usersKeys.deletedFemales(), 'list', { page, limit }],
-    queryFn: () => AdminService.deletedFemales.getList(page, limit),
-  });
-}
-
-export function useRestoreDeletedFemale() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => AdminService.deletedFemales.restore(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: usersKeys.deletedFemales() });
-    },
-  });
-}
-
-export function useSleepDeletedFemale() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => AdminService.deletedFemales.sleep(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: usersKeys.deletedFemales() });
     },
   });
 }

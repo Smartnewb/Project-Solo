@@ -1,10 +1,5 @@
 import { adminGet, adminPost, adminPatch, adminPut, adminRequest } from '@/shared/lib/http/admin-fetch';
 import { universities } from './system';
-import type {
-	DeletedFemalesListResponse,
-	RestoreFemaleResponse,
-	SleepFemaleResponse,
-} from '@/types/admin';
 import type { FormattedData } from './_shared';
 
 export type SanctionNoticeStatus = 'awaiting_notice' | 'queued' | 'submitted' | 'delivered' | 'failed' | 'submission_unknown' | 'review_required';
@@ -1117,42 +1112,6 @@ export const userAppearance = {
 			});
 
 			return result.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-};
-
-export const deletedFemales = {
-	getList: async (page: number = 1, limit: number = 20) => {
-		try {
-			const result = await adminGet<{ data: DeletedFemalesListResponse }>('/admin/v2/retention/deleted-females', {
-				page: page.toString(),
-				limit: limit.toString(),
-			});
-			return result.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	restore: async (id: string) => {
-		try {
-			const res = await adminPatch<{ data: RestoreFemaleResponse }>(
-				`/admin/v2/retention/deleted-females/${id}/restore`,
-			);
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	sleep: async (id: string) => {
-		try {
-			const res = await adminPatch<{ data: SleepFemaleResponse }>(
-				`/admin/v2/retention/deleted-females/${id}/sleep`,
-			);
-			return res.data;
 		} catch (error: any) {
 			throw error;
 		}

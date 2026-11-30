@@ -1,7 +1,7 @@
 // Domain module imports
 export { festivalMate } from './festival-mate';
-export { stats, kpiReport } from './dashboard';
-export { userAppearance, deletedFemales, userEngagement } from './users';
+export { stats } from './dashboard';
+export { userAppearance, userEngagement } from './users';
 export { matching, forceMatching } from './matching';
 export { referrals } from './referrals';
 export type { ReferralMode, ReferralOwner, ReferralPreview } from './referrals';
@@ -94,7 +94,6 @@ export type {
 	JpIdentityStatus,
 	JpIdentitySubmission,
 } from './jp-identity';
-export { pixelCampus } from './pixel-campus';
 export type {
 	EtaSubmission,
 	EtaSubmissionList,
@@ -104,7 +103,6 @@ export type {
 export { videos } from './video';
 export { seo } from './seo';
 export type { PageMeta, SitemapKind } from './seo';
-export { cardNewsGeneration } from './card-news-generation';
 export { activities, campaigns, reviewQueue, metrics, personas, communitySettings, targetPosts } from './community-automation';
 export type {
 	CreateActivityBody,
@@ -167,7 +165,6 @@ export type {
 	UpdateCandidateBody,
 	UpdateQuestionScheduleBody,
 } from './community-questions';
-export type { CardNewsTopic, QueueStats, JobStatus } from './card-news-generation';
 export { reports, userReview, profileImages } from './moderation';
 export {
 	profileCuration,
@@ -200,11 +197,9 @@ export type {
 export {
 	gems,
 	gemPricing,
-	femaleRetention,
 	chatRefund,
 	appleRefund,
 	likes,
-	dormantLikes,
 } from './revenue';
 export type {
 	GemPriceRow,
@@ -269,16 +264,10 @@ export type {
 	UtmConversionExportResponse,
 	UtmLinkFlow,
 } from './utm';
-export { ghostInjection } from './ghost-injection';
-export { ghostChat } from './ghost-chat';
 export { somemateChat } from './somemate-chat';
-export { ghostReferencePool } from './ghost-reference-pool';
-export { aiProfileGenerator } from './ai-profile-generator';
 export { promotions } from './promotions';
-export { incentiveCampaign } from './incentive-campaign';
 export { gemProducts } from './gem-products';
 export { iapCatalog } from './iap-catalog';
-export { aiProfileReferences } from './ai-profile-references';
 export { loveCourt } from './love-court';
 export type {
 	DeleteLoveCourtSubmissionBody,
@@ -347,18 +336,10 @@ export type {
 	FcmTokenUserItem,
 	FcmTokensResponse,
 } from './system';
-export type {
-	CampaignCalendarAssignment,
-	CampaignCalendarDay,
-	CampaignCalendarFemaleGroup,
-	CampaignCalendarMaleProfile,
-	CampaignCalendarResponse,
-	CampaignCalendarUserSummary,
-} from './incentive-campaign';
 
 // Import all consts to assemble AdminService
-import { stats, kpiReport } from './dashboard';
-import { userAppearance, deletedFemales, userEngagement } from './users';
+import { stats } from './dashboard';
+import { userAppearance, userEngagement } from './users';
 import { matching, forceMatching } from './matching';
 import { pushNotifications, pushNotificationCatalog, aiChat, momentQuestions } from './messaging';
 import { accessLogs } from './access-logs';
@@ -379,18 +360,15 @@ import { etaMission } from './eta-mission';
 import { jpIdentity } from './jp-identity';
 import { videos } from './video';
 import { seo } from './seo';
-import { cardNewsGeneration } from './card-news-generation';
 import { reports, userReview, profileImages } from './moderation';
 import { profileCuration } from './profile-curation';
 import { profileImageAudit } from './profile-image-audit';
 import {
 	gems,
 	gemPricing,
-	femaleRetention,
 	chatRefund,
 	appleRefund,
 	likes,
-	dormantLikes,
 } from './revenue';
 import { revenueV2 } from './revenue-v2';
 import { fcmTokens, universities } from './system';
@@ -401,18 +379,12 @@ import { styleReference } from './style-reference';
 import { care } from './care';
 import { keywords } from './keywords';
 import { utm } from './utm';
-import { ghostInjection } from './ghost-injection';
-import { ghostChat } from './ghost-chat';
 import { somemateChat } from './somemate-chat';
-import { ghostReferencePool } from './ghost-reference-pool';
-import { aiProfileGenerator } from './ai-profile-generator';
 import { promotions } from './promotions';
-import { incentiveCampaign } from './incentive-campaign';
 import { communityQuestions } from './community-questions';
 import { gemProducts } from './gem-products';
 import { iapCatalog } from './iap-catalog';
 import { loveCourt } from './love-court';
-import { pixelCampus } from './pixel-campus';
 import { activities, campaigns, reviewQueue, metrics, personas, communitySettings, targetPosts } from './community-automation';
 import { XMarketingAdminService } from './x-marketing';
 import { pushGroups, pushBroadcast } from './push-broadcast';
@@ -437,12 +409,9 @@ const AdminService = {
 	aiChat,
 	backgroundPresets,
 	cardNews,
-	femaleRetention,
 	gems,
 	gemPricing,
-	deletedFemales,
 	banners,
-	dormantLikes,
 	chatRefund,
 	appleRefund,
 	likes,
@@ -452,7 +421,6 @@ const AdminService = {
 	sometimeArticles,
 	userEngagement,
 	forceMatching,
-	kpiReport,
 	appReviews,
 	communityReviewArticles,
 	publicReviews,
@@ -468,19 +436,13 @@ const AdminService = {
 	keywords,
 	revenueV2,
 	utm,
-	ghostInjection,
-	ghostChat,
 	somemateChat,
-	ghostReferencePool,
-	aiProfileGenerator,
 	promotions,
-	incentiveCampaign,
 	communityQuestions,
 	loveCourt,
 	gemProducts,
 	iapCatalog,
 	seo,
-	cardNewsGeneration,
 	campaigns,
 	activities,
 	reviewQueue,
@@ -490,7 +452,6 @@ const AdminService = {
 	targetPosts,
 	etaMission,
 	jpIdentity,
-	pixelCampus,
 	xMarketing: XMarketingAdminService,
 };
 

@@ -1,4 +1,4 @@
-import { adminGet, adminPost } from '@/shared/lib/http/admin-fetch';
+import { adminGet } from '@/shared/lib/http/admin-fetch';
 import type { FormattedData } from './_shared';
 
 function toStringParams(params: Record<string, any>): Record<string, string> {
@@ -410,44 +410,6 @@ export const stats = {
 				monthlyChurnRate: cr.monthly ?? 0,
 			};
 		} catch (error) {
-			throw error;
-		}
-	},
-};
-
-export const kpiReport = {
-	getLatest: async (): Promise<import('@/app/admin/kpi-report/types').KpiReport> => {
-		try {
-			const result = await adminGet<{ data: import('@/app/admin/kpi-report/types').KpiReport }>('/admin/v2/kpi-report/latest');
-			return result.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	getByWeek: async (year: number, week: number): Promise<import('@/app/admin/kpi-report/types').KpiReport> => {
-		try {
-			const result = await adminGet<{ data: import('@/app/admin/kpi-report/types').KpiReport }>(`/admin/v2/kpi-report/${year}/${week}`);
-			return result.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	getDefinitions: async () => {
-		try {
-			const result = await adminGet<{ data: any }>('/admin/v2/kpi-report/definitions');
-			return result.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	generate: async (year?: number, week?: number): Promise<import('@/app/admin/kpi-report/types').KpiReport> => {
-		try {
-			const result = await adminPost<{ data: import('@/app/admin/kpi-report/types').KpiReport }>('/admin/v2/kpi-report/generate', { year, week });
-			return result.data;
-		} catch (error: any) {
 			throw error;
 		}
 	},

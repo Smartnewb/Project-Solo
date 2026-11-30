@@ -5,8 +5,6 @@ import { Button as HeroActionButton } from "@heroui/react";
 import { ListBox, Select, Input, Button, Modal } from "@heroui/react";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import AdminService from "@/app/services/admin";
 import { adminGet, getAdminErrorMessage } from "@/shared/lib/http/admin-fetch";
 import { useConfirm } from "@/shared/ui/admin/confirm-dialog";
@@ -18,7 +16,6 @@ import {
   formatDateWithoutTimezoneConversion,
   formatDateTimeWithoutTimezoneConversion,
 } from "@/app/utils/formatters";
-import { GhostUserExposureSheet } from "@/app/admin/ai-profiles/ghosts/ghost-user-exposure-sheet";
 import { BlindAvatarSources } from "./blind-avatar-sources";
 
 type ProfileImage = {
@@ -85,7 +82,6 @@ const getGenderText = (gender: string) => {
 };
 
 function UsersV2Content() {
-  const router = useRouter();
   const { country } = useCountry();
   const countryRef = useRef(country);
   countryRef.current = country;
@@ -104,10 +100,6 @@ function UsersV2Content() {
   const [error, setError] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [exposureSheetUser, setExposureSheetUser] = useState<{
-    userId: string;
-    name: string;
-  } | null>(null);
   const [filter, setFilter] = useState<string>("all"); // 'all', 'blacklisted' — 백엔드 UserFilter 에 reported/active 가 없어 옵션에서 뺐다
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedGender, setSelectedGender] = useState<
@@ -948,25 +940,6 @@ handleUserSelect(user, "sanction")
                 <div className="flex items-center gap-2">
                   <Button
                     variant="secondary"
-                    onClick={() =>
-                      setExposureSheetUser({
-                        userId: selectedUser.userId,
-                        name: selectedUser.name,
-                      })
-                    }
-                    className="text-xs px-3 py-1.5 rounded-md border border-[#ffd1da] text-[#e00b41] hover:bg-[#f7f7f7] transition-colors"
-                  >
-                    Ghost 노출 이력
-                  </Button>
-                  <Link
-                    href={`/admin/ai-profiles/ghosts/users/${selectedUser.userId}?userName=${encodeURIComponent(selectedUser.name)}`}
-                    className="text-xs px-3 py-1.5 rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50 transition-colors"
-                    title="전체 화면으로 열기"
-                  >
-                    전체 화면
-                  </Link>
-                  <Button
-                    variant="secondary"
                     onClick={handleCloseDetails}
                     isDisabled={sanctionBusy}
                     aria-label="사용자 상세 닫기"
@@ -1286,18 +1259,6 @@ handleUserSelect(user, "sanction")
           }}
         />
       )}
-
-      {/* Ghost 노출 이력 Sheet */}
-      <GhostUserExposureSheet
-        userId={exposureSheetUser?.userId ?? null}
-        userName={exposureSheetUser?.name}
-        onClose={() => setExposureSheetUser(null)}
-        onGhostSelect={(ghostAccountId) => {
-          router.push(
-            `/admin/ai-profiles/ghosts?ghostAccountId=${ghostAccountId}`,
-          );
-        }}
-      />
     </div>
   );
 }

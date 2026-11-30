@@ -10,13 +10,9 @@ import { ConfirmDialog } from "@/shared/ui/admin/confirm-dialog/confirm-dialog";
 import { CountryProvider } from "@/contexts/CountryContext";
 import UsersV2 from "./users-v2";
 
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("@/shared/lib/http/admin-fetch", () => ({
 	...jest.requireActual("@/shared/lib/http/admin-fetch"),
 	adminGet: jest.fn(),
-}));
-jest.mock("@/app/admin/ai-profiles/ghosts/ghost-user-exposure-sheet", () => ({
-	GhostUserExposureSheet: () => null,
 }));
 
 beforeAll(() => {

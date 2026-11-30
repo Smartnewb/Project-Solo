@@ -34,12 +34,6 @@ jest.mock('@/app/services/admin', () => ({
   },
 }));
 
-jest.mock('@/app/services/admin/ghost-chat', () => ({
-  ghostChat: {
-    listSessions: jest.fn().mockResolvedValue([]),
-  },
-}));
-
 jest.mock('@/components/admin/appearance/UserDetailModal', () => ({
   __esModule: true,
   default: () => <div data-testid="user-detail-modal" />,

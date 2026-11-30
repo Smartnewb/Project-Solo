@@ -4,11 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { Modal } from '@heroui/react';
 import ChatManagementTab from '@/app/admin/chat/components/ChatManagementTab';
 import chatService from '@/app/services/chat';
-import { ghostChat } from '@/app/services/admin/ghost-chat';
 import AdminService from '@/app/services/admin';
 
 jest.mock('@/app/services/chat',()=>({__esModule:true,default:{getChatRooms:jest.fn(),getChatMessages:jest.fn(),exportChatsToCsv:jest.fn()}}));
-jest.mock('@/app/services/admin/ghost-chat',()=>({ghostChat:{listSessions:jest.fn()}}));
 jest.mock('@/app/services/admin',()=>({__esModule:true,default:{userAppearance:{getUserDetails:jest.fn()}}}));
 jest.mock('@/components/admin/appearance/UserDetailModal',()=>function UserDetail(props:{loading:boolean;error:string|null}) {return <Modal.Backdrop isOpen><Modal.Container><Modal.Dialog><Modal.Header><Modal.Heading>사용자 프로필</Modal.Heading></Modal.Header><Modal.Body>{props.loading?'프로필 조회 중':props.error}</Modal.Body></Modal.Dialog></Modal.Container></Modal.Backdrop>;});
 const room={id:'room-1',male:{id:'male-1',name:'남성 일',profileImage:'',university:'남성 대학'},female:{id:'female-1',name:'여성 일',profileImage:''},isActive:true,lastMessageAt:null,createdAt:'2026-10-01'};
@@ -16,17 +14,16 @@ const ghostRoom={...room,id:'ghost-room',male:{...room.male,id:'ghost-user',name
 beforeEach(()=>{
   jest.clearAllMocks();
   (chatService.getChatRooms as jest.Mock).mockResolvedValue({chatRooms:[room,ghostRoom],total:97,appliedStartDate:'2026-09-25',appliedEndDate:'2026-10-02'});
-  (ghostChat.listSessions as jest.Mock).mockResolvedValue([{id:'session/one',chatRoomId:'ghost-room'}]);
   (chatService.getChatMessages as jest.Mock).mockImplementation(({limit}:{limit:number})=>Promise.resolve({messages:limit===6?[{id:'preview',senderId:'male-1',senderName:'남성 일',content:'최근 대화',messageType:'text',mediaUrl:null,createdAt:'2026-10-01'}]:[{id:'detail',senderId:'female-1',senderName:'여성 일',content:'상세 대화',messageType:'image',mediaUrl:'https://example.com/photo.jpg',createdAt:'2026-10-01'}]}));
   (chatService.exportChatsToCsv as jest.Mock).mockResolvedValue(undefined);
 });
-it('keeps user/ghost classification, recent messages, and an encoded ghost-session link',async()=>{
+it('keeps user/ghost classification and recent messages without dead ghost-chat route links',async()=>{
   const user=userEvent.setup();render(<ChatManagementTab />);
   await screen.findByText('최근 대화');
   expect(screen.getByRole('button',{name:'남성 일 · 여성 일 채팅 보기'})).toBeTruthy();
-  expect(screen.queryByRole('link',{name:'고스트 뷰 열기'})).toBeNull();
   await user.click(screen.getByRole('button',{name:/고스트 채팅 1/}));
-  expect(screen.getByRole('link',{name:'고스트 뷰 열기'}).getAttribute('href')).toBe('/admin/ghost-chat?session=session%2Fone');
+  expect(screen.getByRole('button',{name:'고스트 일 · 여성 일 채팅 보기'})).toBeTruthy();
+  expect(screen.queryByRole('link',{name:'고스트 뷰 열기'})).toBeNull();
   expect(screen.queryByRole('button',{name:'남성 일 · 여성 일 채팅 보기'})).toBeNull();
 });
 it('queries both page directions and sends date filters unchanged to query and CSV export',async()=>{

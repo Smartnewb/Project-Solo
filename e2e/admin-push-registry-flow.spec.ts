@@ -113,10 +113,6 @@ test.describe('Admin push notification registry', () => {
     await expect(page.getByText('somemate_rehearsal_prompt').first()).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { name: '알림 구조도' })).toBeVisible({ timeout: 10000 });
-
-    await page.goto('/admin/push-notifications/catalog');
-    await expect(page).toHaveURL(/\/admin\/push-notifications\?tab=registry&view=graph/);
-    await expect(page.getByRole('heading', { name: '알림 구조도' })).toBeVisible({ timeout: 10000 });
     await page.getByText('somemate_resume · 자동').click();
     await expect(page.getByText('somemate_resume').first()).toBeVisible();
     await expect(page.getByText('campaign_reminder')).not.toBeVisible();

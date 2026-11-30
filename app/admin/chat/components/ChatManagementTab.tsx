@@ -11,7 +11,6 @@ import chatService, {
   DatePreset,
 } from '@/app/services/chat';
 import AdminService from '@/app/services/admin';
-import { ghostChat } from '@/app/services/admin/ghost-chat';
 import { UserDetail } from '@/components/admin/appearance/UserDetailModal';
 import { sanitizeUrl } from '@/shared/lib/safe-url';
 import { safeToLocaleString } from '@/app/utils/formatters';
@@ -42,8 +41,6 @@ type DecoratedChatRoom = Omit<ChatRoom, 'sessionType' | 'ghostChatSessionId'> & 
 export default function ChatManagementTab() {
   const [loading, setLoading] = useState(false);
   const [chatRooms, setChatRooms] = useState<ChatRoom[]>([]);
-  const [ghostChatRoomIds, setGhostChatRoomIds] = useState<Set<string>>(new Set());
-  const [ghostSessionIdsByRoomId, setGhostSessionIdsByRoomId] = useState<Map<string, string>>(new Map());
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>('user');
   const [selectedChatRoom, setSelectedChatRoom] = useState<ChatRoom | DecoratedChatRoom | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -80,7 +77,6 @@ export default function ChatManagementTab() {
 
   const isAiSession = (chatRoom: ChatRoom) => {
     if (chatRoom.sessionType === 'ai' || chatRoom.ghostChatSessionId) return true;
-    if (ghostChatRoomIds.has(chatRoom.id)) return true;
     return Boolean(
       chatRoom.male.isGhost ||
       chatRoom.male.isFaker ||
@@ -93,10 +89,10 @@ export default function ChatManagementTab() {
     () =>
       chatRooms.map((chatRoom) => ({
         ...chatRoom,
-        ghostChatSessionId: chatRoom.ghostChatSessionId ?? ghostSessionIdsByRoomId.get(chatRoom.id) ?? null,
+        ghostChatSessionId: chatRoom.ghostChatSessionId ?? null,
         sessionType: isAiSession(chatRoom) ? 'ghost' as const : 'user' as const,
       })),
-    [chatRooms, ghostChatRoomIds, ghostSessionIdsByRoomId],
+    [chatRooms],
   );
 
   const visibleChatRooms = useMemo(
@@ -282,22 +278,6 @@ export default function ChatManagementTab() {
     }
   };
 
-  const fetchGhostSessionIndex = async () => {
-    try {
-      const sessions = await ghostChat.listSessions();
-      const nextRoomIds = new Set<string>();
-      const nextSessionIds = new Map<string, string>();
-      sessions.forEach((session) => {
-        nextRoomIds.add(session.chatRoomId);
-        nextSessionIds.set(session.chatRoomId, session.id);
-      });
-      setGhostChatRoomIds(nextRoomIds);
-      setGhostSessionIdsByRoomId(nextSessionIds);
-    } catch (error) {
-      console.warn('고스트 채팅 세션 인덱스 조회 실패:', error);
-    }
-  };
-
   const handlePresetClick = (preset: DatePreset) => {
     setSelectedPreset(preset);
     setStartDate('');
@@ -363,7 +343,6 @@ export default function ChatManagementTab() {
 
   useEffect(() => {
     fetchChatRooms({ preset: selectedPreset });
-    fetchGhostSessionIndex();
   }, []);
 
   useEffect(() => {
@@ -399,7 +378,7 @@ export default function ChatManagementTab() {
           <header className="space-y-2"><div className="flex flex-wrap gap-2"><Chip size="sm" variant="soft">{SESSION_FILTER_LABELS[room.sessionType]}</Chip><Chip size="sm" variant="soft" color={room.isActive ? 'success' : 'default'}>{room.isActive ? '활성' : '비활성'}</Chip></div><h3 className="font-semibold">{room.male.name} · {room.female.name}</h3>{room.ghostChatSessionId && <p className="text-xs text-gray-600">고스트 응대 세션</p>}</header>
           {[{label:'남성 사용자',user:room.male},{label:'여성 사용자',user:room.female}].map(({label,user}) => <div key={label} className="flex items-start gap-2 rounded-lg border p-2"><Avatar><Avatar.Image src={getRepresentativePhoto(user)} alt="" /><Avatar.Fallback>{user.name?.charAt(0)}</Avatar.Fallback></Avatar><div className="min-w-0"><p className="text-xs text-gray-600">{label}</p><p className="font-semibold">{user.name}</p><p className="line-clamp-2 text-xs text-gray-600">{getProfileSummaryItems(user).slice(0,4).join(' · ') || '프로필 정보 없음'}</p></div></div>)}
           <dl className="grid grid-cols-2 gap-2 rounded-lg bg-gray-50 p-2 text-xs"><div><dt className="text-gray-600">마지막 메시지</dt><dd>{room.lastMessageAt ? formatDate(room.lastMessageAt) : '메시지 없음'}</dd></div><div><dt className="text-gray-600">생성일</dt><dd>{formatDate(room.createdAt)}</dd></div></dl>
-          {room.sessionType === 'ghost' && room.ghostChatSessionId ? <Link className="button button--secondary button--sm w-full" href={`/admin/ghost-chat?session=${encodeURIComponent(room.ghostChatSessionId)}`}>고스트 뷰 열기</Link> : <Button size="sm" variant="secondary" aria-label={`${room.male.name} · ${room.female.name} 채팅 보기`} onPress={() => void handleChatRoomClick(room)}><MessageSquare size={16} />채팅 보기</Button>}
+          <Button size="sm" variant="secondary" aria-label={`${room.male.name} · ${room.female.name} 채팅 보기`} onPress={() => void handleChatRoomClick(room)}><MessageSquare size={16} />채팅 보기</Button>
           <section className="flex min-h-48 flex-1 flex-col gap-2 rounded-lg border bg-gray-50 p-2" aria-label={`${room.male.name} · ${room.female.name} 최근 채팅`}><h4 className="text-xs font-semibold text-gray-600">최근 채팅 6개</h4>
             {previewLoadingRoomIds.has(room.id) ? <Spinner size="sm" /> : !(previewMessagesByRoomId[room.id]?.length) ? <p className="m-auto text-xs text-gray-600">최근 메시지가 없습니다.</p> : previewMessagesByRoomId[room.id].slice(-6).map(message => {
               const role = getSenderRole(room,message.senderId);

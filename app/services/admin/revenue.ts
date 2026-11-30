@@ -1,23 +1,15 @@
 import { adminDelete, adminGet, adminPatch, adminPost, adminRequest } from '@/shared/lib/http/admin-fetch';
 import type {
-	ActionLogsResponse,
 	AdminLikesParams,
 	AdminLikesResponse,
 	AppleRefundListParams,
 	AppleRefundListResponse,
-	CooldownStatusResponse,
-	DormantLikeDetailResponse,
-	DormantLikesDashboardResponse,
 	EligibleChatRoomsResponse,
-	ProcessLikesRequest,
-	ProcessLikesResponse,
 	ProcessRefundRequest,
 	ProcessRefundResponse,
 	RefundPreviewRequest,
 	RefundPreviewResponse,
 	RefundUserSearchResponse,
-	ViewProfileRequest,
-	ViewProfileResponse,
 } from '@/types/admin';
 
 
@@ -227,31 +219,6 @@ export const gemPricing = {
 	},
 };
 
-export const femaleRetention = {
-	// 3일 이상 미접속 여성 유저 리스트 조회
-	getInactiveUsers: async (limit: number = 20, offset: number = 0) => {
-		try {
-			;
-			const res = await adminGet<{ data: any }>('/admin/v2/retention/female-retention', { limit: String(limit), offset: String(offset) });
-			;
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	// 개별 유저에 대해 1회성 패스워드 발급
-	issueTemporaryPassword: async (userId: string) => {
-		try {
-			;
-			const response = await adminPost<{ data: any }>(`/admin/v2/retention/female-retention/${userId}`);
-			return response.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-};
-
 export const chatRefund = {
 	searchUsers: async (name: string) => {
 		try {
@@ -363,86 +330,5 @@ export const likes = {
 		if (params.sortOrder) query.sortOrder = params.sortOrder;
 		const res = await adminGet<{ data: AdminLikesResponse }>('/admin/v2/matching/likes', query);
 		return res.data;
-	},
-};
-
-export const dormantLikes = {
-	getDashboard: async (page: number = 1, limit: number = 20, inactiveDays: number = 0) => {
-		try {
-			const res = await adminGet<{ data: DormantLikesDashboardResponse }>(
-				'/admin/v2/retention/dormant-likes',
-				{ page: String(page), limit: String(limit), inactiveDays: String(inactiveDays) },
-			);
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	getPendingLikes: async (userId: string) => {
-		try {
-			const response = await adminGet<{ data: DormantLikeDetailResponse[] }>(
-				`/admin/v2/retention/dormant-likes/${userId}`,
-			);
-			return response.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	getCooldownStatus: async (userId: string) => {
-		try {
-			const response = await adminGet<{ data: CooldownStatusResponse }>(
-				`/admin/v2/retention/dormant-likes/${userId}/cooldown`,
-			);
-			return response.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	processLikes: async (data: ProcessLikesRequest) => {
-		try {
-			const res = await adminPost<{ data: ProcessLikesResponse }>(
-				'/admin/v2/retention/dormant-likes/process',
-				data,
-			);
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	getActionLogs: async (
-		page: number = 1,
-		limit: number = 20,
-		filters?: {
-			adminUserId?: string;
-			dormantUserId?: string;
-			batchId?: string;
-		},
-	) => {
-		try {
-			const params: Record<string, string> = { page: String(page), limit: String(limit) };
-			if (filters?.adminUserId) params.adminUserId = filters.adminUserId;
-			if (filters?.dormantUserId) params.dormantUserId = filters.dormantUserId;
-			if (filters?.batchId) params.batchId = filters.batchId;
-			const res = await adminGet<{ data: ActionLogsResponse }>('/admin/v2/retention/dormant-likes/logs', params);
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
-	},
-
-	viewProfile: async (data: ViewProfileRequest) => {
-		try {
-			const res = await adminPost<{ data: ViewProfileResponse }>(
-				'/admin/v2/retention/dormant-likes/view-profile',
-				data,
-			);
-			return res.data;
-		} catch (error: any) {
-			throw error;
-		}
 	},
 };

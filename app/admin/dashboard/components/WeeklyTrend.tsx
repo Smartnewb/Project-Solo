@@ -149,23 +149,18 @@ export default function WeeklyTrend({ compact = false }: WeeklyTrendProps) {
 								매출
 							</Button>
 						</ButtonGroup>
-						<Link
-							href={
-								metric === "signups"
-									? "/admin/dashboard/member-stats"
-									: "/admin/sales"
-							}
-							passHref
-						>
-							<Button
-								style={{ textTransform: "none" }}
-								variant={"tertiary"}
-								size={"sm"}
-							>
-								상세
-								{<ArrowRight size={18} />}
-							</Button>
-						</Link>
+						{metric === "sales" && (
+							<Link href="/admin/sales" passHref>
+								<Button
+									style={{ textTransform: "none" }}
+									variant={"tertiary"}
+									size={"sm"}
+								>
+									상세
+									{<ArrowRight size={18} />}
+								</Button>
+							</Link>
+						)}
 					</div>
 				</div>
 				{error && (

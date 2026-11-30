@@ -1,6 +1,6 @@
 'use client';
 import { Button, Spinner, Tabs } from '@heroui/react';
-import { Plus as AddIcon, Sparkles as AutoAwesomeIcon } from 'lucide-react';
+import { Plus as AddIcon } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { AllContentTable } from './components/AllContentTable';
@@ -33,9 +33,6 @@ function ContentPageInner() {
         <div style={{ display: 'flex', gap: 8 }}>
         <Button onPress={() => router.push('/admin/content/longform/create?format=html')} variant="secondary">
           HTML 공지 작성
-        </Button>
-        <Button onPress={() => router.push('/admin/content/auto-generate')} variant="secondary">{<AutoAwesomeIcon></AutoAwesomeIcon>}
-          자동 생성
         </Button>
         {currentTab === 'all' ? (<>
             <Button onPress={() => setModalOpen(true)} variant="primary">{<AddIcon></AddIcon>}
