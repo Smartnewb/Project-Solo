@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Copy, Images, RefreshCw } from 'lucide-react';
 import { profileImageAudit, userReview } from '@/app/services/admin';
-import type { ProfileImageAuditBulkActionResponse, ProfileImageAuditItem, ProfileImageAuditProfileRank, } from '@/app/services/admin';
+import type { AdminAppearanceTag, ProfileImageAuditBulkActionResponse, ProfileImageAuditItem, ProfileImageAuditProfileRank, } from '@/app/services/admin';
 import { getAdminErrorMessage } from '@/shared/lib/http/admin-fetch';
 import { BlacklistRegisterModal } from '@/app/admin/blacklist/components/BlacklistRegisterModal';
 import { DEFAULT_FILTERS, DELETE_REASON, PAGE_SIZE, SIMPLE_REJECT_REASON, } from './constants';
@@ -13,7 +13,7 @@ import { AuditFiltersBar } from './components/AuditFiltersBar';
 import { ConfirmAuditActionDialog } from './components/ConfirmAuditActionDialog';
 import { DuplicatePhotoReviewMode } from './components/DuplicatePhotoReviewMode';
 import { ProfileImageAuditGrid } from './components/ProfileImageAuditGrid';
-import { auditFiltersFromQuery, auditFiltersToQuery, filterVisibleAuditItems, formatProfileRank, getBulkActionCounts, getSelectedAuditGroup, isAuditRejected, summarizeBulkActionFailure } from './profile-image-audit-utils';
+import { auditFiltersFromQuery, auditFiltersToQuery, filterVisibleAuditItems, formatAppearanceTagLabel, formatProfileRank, getBulkActionCounts, getSelectedAuditGroup, isAuditRejected, summarizeBulkActionFailure, toggleAdminAppearanceTag } from './profile-image-audit-utils';
 import type { AuditAction, AuditFilters } from './types';
 
 /** 처리 후 사진이 어느 상태로 갔는지 알려 준다. */
@@ -51,6 +51,10 @@ function ProfileImageAuditContent() {
     const [pendingAction, setPendingAction] = useState<AuditAction | null>(null);
     const [blacklistTarget, setBlacklistTarget] = useState<ProfileImageAuditItem | null>(null);
     const [rankUpdatingUserId, setRankUpdatingUserId] = useState<string | null>(null);
+    const appearanceTagsInFlightRef = useRef<Set<string>>(new Set());
+    const savedTagTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+    const [appearanceTagsUpdatingUserIds, setAppearanceTagsUpdatingUserIds] = useState<ReadonlySet<string>>(() => new Set());
+    const [appearanceTagsSavedUserIds, setAppearanceTagsSavedUserIds] = useState<ReadonlySet<string>>(() => new Set());
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -86,6 +90,13 @@ function ProfileImageAuditContent() {
     useEffect(() => {
         if (!duplicateMode) load();
     }, [page, filters, duplicateMode]);
+    useEffect(() => {
+        const timers = savedTagTimersRef.current;
+        return () => {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
+        };
+    }, []);
     useEffect(() => {
         if (!pathname) return;
         const query = auditFiltersToQuery(filters, page);
@@ -137,6 +148,66 @@ function ProfileImageAuditContent() {
         }
         finally {
             setRankUpdatingUserId(null);
+        }
+    };
+    const markAppearanceTagsSaved = (userId: string) => {
+        const existingTimer = savedTagTimersRef.current.get(userId);
+        if (existingTimer) clearTimeout(existingTimer);
+        setAppearanceTagsSavedUserIds((current) => {
+            const next = new Set(current);
+            next.add(userId);
+            return next;
+        });
+        const timer = setTimeout(() => {
+            savedTagTimersRef.current.delete(userId);
+            setAppearanceTagsSavedUserIds((current) => {
+                if (!current.has(userId)) return current;
+                const next = new Set(current);
+                next.delete(userId);
+                return next;
+            });
+        }, 1800);
+        savedTagTimersRef.current.set(userId, timer);
+    };
+    const handleAppearanceTagToggle = async (item: ProfileImageAuditItem, tag: AdminAppearanceTag) => {
+        const { userId } = item;
+        if (appearanceTagsInFlightRef.current.has(userId))
+            return;
+        const previousTags = item.adminAppearanceTags;
+        const nextTags = toggleAdminAppearanceTag(previousTags, tag);
+        const added = nextTags.includes(tag);
+        appearanceTagsInFlightRef.current.add(userId);
+        setAppearanceTagsUpdatingUserIds((current) => {
+            const next = new Set(current);
+            next.add(userId);
+            return next;
+        });
+        setError(null);
+        setItems((current) => current.map((entry) => entry.userId === userId ? { ...entry, adminAppearanceTags: nextTags } : entry));
+        try {
+            const response = await profileImageAudit.updateAppearanceTags(userId, nextTags);
+            const syncedTags = Array.isArray(response?.data?.tags) ? response.data.tags : nextTags;
+            setItems((current) => current.map((entry) => entry.userId === userId ? { ...entry, adminAppearanceTags: syncedTags } : entry));
+            const userLabel = item.userName || `회원 ${userId}`;
+            setNotice(`${userLabel} 외모 태그 [${formatAppearanceTagLabel(tag)}] ${added ? '추가' : '해제'} 저장됨`);
+            markAppearanceTagsSaved(userId);
+        }
+        catch (tagError) {
+            setItems((current) => current.map((entry) => entry.userId === userId ? { ...entry, adminAppearanceTags: previousTags } : entry));
+            setNotice(null);
+            const message = tagError instanceof Error
+                ? getAdminErrorMessage(tagError, '외모 태그 저장 실패')
+                : '외모 태그 저장 실패';
+            setError(message);
+        }
+        finally {
+            appearanceTagsInFlightRef.current.delete(userId);
+            setAppearanceTagsUpdatingUserIds((current) => {
+                if (!current.has(userId)) return current;
+                const next = new Set(current);
+                next.delete(userId);
+                return next;
+            });
         }
     };
     const runAction = async (rejectReason?: string) => {
@@ -239,7 +310,7 @@ function ProfileImageAuditContent() {
             이 상태에는 &apos;{filters.search}&apos; 검색 결과가 없습니다.{' '}
             <Button size="sm" variant="secondary" onPress={() => handleFilterChange({ ...filters, auditStatus: undefined, includeAlreadyAudited: true })}>전체 상태에서 찾기</Button>
           </aside>)}
-        <ProfileImageAuditGrid items={items} selectedIds={selectedIds} loading={loading} onToggle={toggleSelection} onRankChange={handleRankChange} rankUpdatingUserId={rankUpdatingUserId}></ProfileImageAuditGrid>
+        <ProfileImageAuditGrid items={items} selectedIds={selectedIds} loading={loading} onToggle={toggleSelection} onRankChange={handleRankChange} rankUpdatingUserId={rankUpdatingUserId} onAppearanceTagToggle={handleAppearanceTagToggle} appearanceTagsUpdatingUserIds={appearanceTagsUpdatingUserIds} appearanceTagsSavedUserIds={appearanceTagsSavedUserIds}></ProfileImageAuditGrid>
         {totalPages > 1 && (<div style={{ display: "flex", paddingTop: 8 }}>
             <nav aria-label="페이지 이동" className="flex items-center justify-center gap-3"><Button variant="secondary" isDisabled={page <= 1} onPress={() => ((_, value) => setPage(value))({} as never, page - 1)}>이전</Button><Input type="number" aria-label="페이지 번호" min={1} max={totalPages} value={page} onChange={event => setPage(Number(event.target.value))} className="w-16 rounded border p-2"></Input><span>/ {totalPages}</span><Button variant="secondary" isDisabled={page >= totalPages} onPress={() => ((_, value) => setPage(value))({} as never, page + 1)}>다음</Button></nav>
           </div>)}

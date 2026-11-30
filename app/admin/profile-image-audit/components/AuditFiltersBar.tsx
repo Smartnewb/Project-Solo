@@ -81,5 +81,6 @@ export function AuditFiltersBar({ filters, onChange }: Props) {
       </div>
       <Checkbox isSelected={filters.isMain === true} onChange={checked => update({ isMain: checked ? true : undefined })} className="inline-flex items-center gap-2 mr-4"><Checkbox.Content><Checkbox.Control><Checkbox.Indicator></Checkbox.Indicator></Checkbox.Control>{"대표 사진만"}</Checkbox.Content></Checkbox>
       <Checkbox isSelected={filters.hasReport === true} onChange={checked => update({ hasReport: checked ? true : undefined })} className="inline-flex items-center gap-2 mr-4"><Checkbox.Content><Checkbox.Control><Checkbox.Indicator></Checkbox.Indicator></Checkbox.Control>{"신고 있음"}</Checkbox.Content></Checkbox>
+      <Checkbox isSelected={filters.lastLoginWithinDays === 30} onChange={checked => update({ lastLoginWithinDays: checked ? 30 : undefined })} className="inline-flex items-center gap-2 mr-4"><Checkbox.Content><Checkbox.Control><Checkbox.Indicator></Checkbox.Indicator></Checkbox.Control>{"최근 30일 접속"}</Checkbox.Content></Checkbox>
     </div></div>);
 }

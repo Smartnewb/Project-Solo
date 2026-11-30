@@ -1,11 +1,13 @@
 import type {
+  AdminAppearanceTag,
   ProfileImageAuditBulkActionResponse,
   ProfileImageAuditItem,
+  ProfileImageAuditProfileRank,
   ProfileImageAuditReviewStatus,
   ProfileImageAuditStatus,
   ProfileImageAuditValidationDecision,
 } from '@/app/services/admin';
-import type { ProfileImageAuditProfileRank } from '@/app/services/admin';
+import { QUICK_APPEARANCE_TAG_OPTIONS } from './constants';
 import type { AuditAction, AuditFilters, SelectedAuditGroup } from './types';
 
 export function formatGender(gender: string | null): string {
@@ -40,6 +42,36 @@ export function sortAuditSiblingImages(
 export function formatProfileRank(rank: ProfileImageAuditProfileRank | null): string {
   if (rank === null || rank === 'UNKNOWN') return '등급 미분류';
   return `등급 ${rank}`;
+}
+
+/** 남성 대표사진(isMain) 카드에만 비공개 외모 퀵 태그 토글 스트립을 노출한다. */
+export function shouldShowQuickAppearanceTags(item: ProfileImageAuditItem): boolean {
+  return item.gender === 'MALE' && item.isMain === true;
+}
+
+export function normalizeAdminAppearanceTags(
+  tags: readonly string[] | null | undefined,
+): readonly AdminAppearanceTag[] {
+  if (!Array.isArray(tags) || tags.length === 0) return [];
+  const present = new Set(tags);
+  return QUICK_APPEARANCE_TAG_OPTIONS
+    .map((option) => option.value)
+    .filter((tag) => present.has(tag));
+}
+
+export function toggleAdminAppearanceTag(
+  currentTags: readonly string[] | null | undefined,
+  tag: AdminAppearanceTag,
+): readonly AdminAppearanceTag[] {
+  const normalized = normalizeAdminAppearanceTags(currentTags);
+  const exists = normalized.includes(tag);
+  return QUICK_APPEARANCE_TAG_OPTIONS
+    .map((option) => option.value)
+    .filter((candidate) => (candidate === tag ? !exists : normalized.includes(candidate)));
+}
+
+export function formatAppearanceTagLabel(tag: AdminAppearanceTag): string {
+  return QUICK_APPEARANCE_TAG_OPTIONS.find((option) => option.value === tag)?.label ?? tag;
 }
 
 export function formatReviewedType(reviewedType: string | null): string {
@@ -126,6 +158,7 @@ export function auditFiltersToQuery(filters: AuditFilters, page: number): string
   if (filters.validationDecision) params.set('validation', filters.validationDecision);
   if (filters.isMain === true) params.set('main', '1');
   if (filters.hasReport === true) params.set('report', '1');
+  if (filters.lastLoginWithinDays !== undefined) params.set('lastLoginWithinDays', String(filters.lastLoginWithinDays));
   if (page > 1) params.set('page', String(page));
   return params.toString();
 }
@@ -145,6 +178,11 @@ export function auditFiltersFromQuery(
   const rank = parseProfileRank(params.get('rank') ?? '');
   const validation = parseValidationDecision(params.get('validation') ?? '');
   const gender = params.get('gender');
+  const rawLastLoginWithinDays = Number(params.get('lastLoginWithinDays'));
+  const lastLoginWithinDays =
+    Number.isInteger(rawLastLoginWithinDays) && rawLastLoginWithinDays >= 1 && rawLastLoginWithinDays <= 365
+      ? rawLastLoginWithinDays
+      : undefined;
   const page = Number(params.get('page'));
   return {
     filters: {
@@ -158,6 +196,7 @@ export function auditFiltersFromQuery(
       validationDecision: validation,
       isMain: params.get('main') === '1' ? true : undefined,
       hasReport: params.get('report') === '1' ? true : undefined,
+      lastLoginWithinDays,
     },
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };

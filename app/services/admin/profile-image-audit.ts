@@ -1,11 +1,21 @@
 import {
   adminGet,
+  adminPatch,
   adminPost,
   type AdminQueryParams,
 } from '@/shared/lib/http/admin-fetch';
 
-const BASE_PATH = '/admin/v2/profile-image-audit/images';
+const AUDIT_BASE_PATH = '/admin/v2/profile-image-audit';
+const BASE_PATH = `${AUDIT_BASE_PATH}/images`;
 const BLACKLIST_HANDOFF_REASON = '부적절한 프로필 이미지';
+
+export const ADMIN_APPEARANCE_TAGS = [
+  'vibe_nalti',
+  'intensity_bold',
+  'intensity_tofu',
+] as const;
+
+export type AdminAppearanceTag = (typeof ADMIN_APPEARANCE_TAGS)[number];
 
 export type ProfileImageAuditStatus =
   | 'unreviewed'
@@ -122,6 +132,8 @@ export type ProfileImageAuditItem = {
   readonly reviewContext?: ProfileImageAuditReviewContext | null;
   readonly rejectionHistory?: readonly ProfileImageAuditRejectionHistory[];
   readonly rejectedImages?: readonly ProfileImageAuditRejectedImage[];
+  /** 운영진 사후 감사에서 지정한 비공개 외모 퀵 태그(source='admin_audit'). 서버가 아직 안 보내면 없음. */
+  readonly adminAppearanceTags?: readonly string[];
   readonly bio?: string | null;
 };
 
@@ -159,6 +171,7 @@ export type ProfileImageAuditListParams = {
   readonly includeBlacklisted?: boolean;
   readonly hasReport?: boolean;
   readonly validationDecision?: ProfileImageAuditValidationDecision;
+  readonly lastLoginWithinDays?: number;
 };
 
 export type ProfileImageAuditActionResultStatus =
@@ -210,6 +223,17 @@ export type ProfileImageAuditBulkDeleteRequest = {
   readonly confirmationPhrase?: string;
 };
 
+export type ProfileImageAuditUpdateAppearanceTagsRequest = {
+  readonly tags: readonly AdminAppearanceTag[];
+};
+
+export type ProfileImageAuditUpdateAppearanceTagsResponse = {
+  readonly data: {
+    readonly userId: string;
+    readonly tags: readonly AdminAppearanceTag[];
+  };
+};
+
 export type ProfileImageAuditBlacklistHandoff = {
   readonly userId: string;
   readonly reason: string;
@@ -241,6 +265,7 @@ function toListQueryParams(params: ProfileImageAuditListParams): AdminQueryParam
     includeBlacklisted: params.includeBlacklisted,
     hasReport: params.hasReport,
     validationDecision: params.validationDecision,
+    lastLoginWithinDays: params.lastLoginWithinDays,
   };
 }
 
@@ -289,6 +314,15 @@ export const profileImageAudit = {
     adminPost<ProfileImageAuditBulkActionResponse>(
       `${BASE_PATH}/bulk-delete`,
       body,
+    ),
+
+  updateAppearanceTags: (
+    userId: string,
+    tags: readonly AdminAppearanceTag[],
+  ) =>
+    adminPatch<ProfileImageAuditUpdateAppearanceTagsResponse>(
+      `${AUDIT_BASE_PATH}/users/${encodeURIComponent(userId)}/appearance-tags`,
+      { tags } satisfies ProfileImageAuditUpdateAppearanceTagsRequest,
     ),
 
   buildBlacklistHandoff,

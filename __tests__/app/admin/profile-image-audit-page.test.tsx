@@ -18,6 +18,7 @@ jest.mock('@/app/services/admin', () => ({
     bulkFlagSecondReview: jest.fn(),
     bulkReject: jest.fn(),
     bulkDelete: jest.fn(),
+    updateAppearanceTags: jest.fn(),
     buildBlacklistHandoff: jest.fn(),
   },
   userReview: {

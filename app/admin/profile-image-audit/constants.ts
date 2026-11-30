@@ -1,4 +1,5 @@
 import type {
+  AdminAppearanceTag,
   ProfileImageAuditProfileRank,
   ProfileImageAuditStatus,
   ProfileImageAuditValidationDecision,
@@ -85,3 +86,35 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   reject: '사진 변경 요청',
   delete: '즉시 삭제',
 };
+
+export type QuickAppearanceTagOption = {
+  readonly value: AdminAppearanceTag;
+  readonly label: string;
+  readonly activeBackground: string;
+  readonly activeBorder: string;
+  readonly activeShadow: string;
+};
+
+export const QUICK_APPEARANCE_TAG_OPTIONS: readonly QuickAppearanceTagOption[] = [
+  {
+    value: 'vibe_nalti',
+    label: '날티상',
+    activeBackground: '#be123c',
+    activeBorder: '#be123c',
+    activeShadow: '0 2px 6px rgba(190, 18, 60, 0.28)',
+  },
+  {
+    value: 'intensity_bold',
+    label: '아랍상·진한상',
+    activeBackground: '#3730a3',
+    activeBorder: '#3730a3',
+    activeShadow: '0 2px 6px rgba(55, 48, 163, 0.26)',
+  },
+  {
+    value: 'intensity_tofu',
+    label: '두부상',
+    activeBackground: '#0f766e',
+    activeBorder: '#0f766e',
+    activeShadow: '0 2px 6px rgba(15, 118, 110, 0.26)',
+  },
+];

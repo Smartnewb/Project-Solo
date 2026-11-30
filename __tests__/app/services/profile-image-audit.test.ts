@@ -291,4 +291,69 @@ describe('profile image audit service boundaries', () => {
       imageUrls: ['https://cdn.example.com/profile-image-1.jpg'],
     });
   });
+
+  it('forwards optional lastLoginWithinDays filter only when set', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(profileImageAuditListFixture));
+
+    await profileImageAudit.list({
+      gender: 'MALE',
+      isMain: true,
+      includeAlreadyAudited: true,
+      lastLoginWithinDays: 30,
+    });
+
+    const call = fetchMock.mock.calls.at(0);
+    if (!call) throw new Error('profile image audit list did not call fetch');
+    const query = new URL(String(call[0]), 'http://localhost').searchParams;
+    expect(query.get('gender')).toBe('MALE');
+    expect(query.get('isMain')).toBe('true');
+    expect(query.get('includeAlreadyAudited')).toBe('true');
+    expect(query.get('lastLoginWithinDays')).toBe('30');
+  });
+
+  it('patches admin appearance tags via admin proxy with allowlisted replacement array', async () => {
+    const responsePayload = {
+      data: {
+        userId: 'user-male-1',
+        tags: ['vibe_nalti', 'intensity_bold'] as const,
+      },
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(responsePayload));
+
+    await expect(
+      profileImageAudit.updateAppearanceTags('user-male-1', ['vibe_nalti', 'intensity_bold']),
+    ).resolves.toEqual(responsePayload);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin-proxy/admin/v2/profile-image-audit/users/user-male-1/appearance-tags',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tags: ['vibe_nalti', 'intensity_bold'] }),
+      },
+    );
+  });
+
+  it('allows clearing appearance tags with an empty array', async () => {
+    const responsePayload = {
+      data: {
+        userId: 'user/special',
+        tags: [] as const,
+      },
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(responsePayload));
+
+    await expect(
+      profileImageAudit.updateAppearanceTags('user/special', []),
+    ).resolves.toEqual(responsePayload);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin-proxy/admin/v2/profile-image-audit/users/user%2Fspecial/appearance-tags',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tags: [] }),
+      },
+    );
+  });
 });

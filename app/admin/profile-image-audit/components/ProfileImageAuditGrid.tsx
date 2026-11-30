@@ -1,6 +1,6 @@
 'use client';
 import { Spinner } from '@heroui/react';
-import type { ProfileImageAuditItem, ProfileImageAuditProfileRank } from '@/app/services/admin';
+import type { AdminAppearanceTag, ProfileImageAuditItem, ProfileImageAuditProfileRank } from '@/app/services/admin';
 import { ProfileImageAuditCard } from './ProfileImageAuditCard';
 type Props = {
     readonly items: readonly ProfileImageAuditItem[];
@@ -9,6 +9,9 @@ type Props = {
     readonly onToggle: (profileImageId: string) => void;
     readonly onRankChange: (item: ProfileImageAuditItem, rank: ProfileImageAuditProfileRank) => void;
     readonly rankUpdatingUserId: string | null;
+    readonly onAppearanceTagToggle?: (item: ProfileImageAuditItem, tag: AdminAppearanceTag) => void;
+    readonly appearanceTagsUpdatingUserIds?: ReadonlySet<string>;
+    readonly appearanceTagsSavedUserIds?: ReadonlySet<string>;
 };
 export function groupConsecutiveByProfile(items: readonly ProfileImageAuditItem[]): readonly (readonly ProfileImageAuditItem[])[] {
     const groups: ProfileImageAuditItem[][] = [];
@@ -19,7 +22,7 @@ export function groupConsecutiveByProfile(items: readonly ProfileImageAuditItem[
     }
     return groups;
 }
-export function ProfileImageAuditGrid({ items, selectedIds, loading, onToggle, onRankChange, rankUpdatingUserId, }: Props) {
+export function ProfileImageAuditGrid({ items, selectedIds, loading, onToggle, onRankChange, rankUpdatingUserId, onAppearanceTagToggle, appearanceTagsUpdatingUserIds, appearanceTagsSavedUserIds, }: Props) {
     if (loading) {
         return (<div style={{ minHeight: 360, display: "flex" }}>
         <Spinner size="sm"></Spinner>
@@ -40,7 +43,7 @@ export function ProfileImageAuditGrid({ items, selectedIds, loading, onToggle, o
             // 큐레이팅 사진은 원본과 나란히 두므로 블라인드 비교 카드만큼 넓힌다.
             const itemWidth = item.isCurated ? Math.max(cardWidth, 360) : cardWidth;
             return (<div key={item.profileImageId} style={{ flex: `0 1 ${itemWidth}px`, minWidth: 150, maxWidth: itemWidth }}>
-              <ProfileImageAuditCard item={item} selected={selectedIds.has(item.profileImageId)} onToggle={onToggle} onRankChange={onRankChange} rankUpdating={rankUpdatingUserId === item.userId}></ProfileImageAuditCard>
+              <ProfileImageAuditCard item={item} selected={selectedIds.has(item.profileImageId)} onToggle={onToggle} onRankChange={onRankChange} rankUpdating={rankUpdatingUserId === item.userId} onAppearanceTagToggle={onAppearanceTagToggle} appearanceTagsUpdating={appearanceTagsUpdatingUserIds?.has(item.userId) ?? false} appearanceTagsSaved={appearanceTagsSavedUserIds?.has(item.userId) ?? false}></ProfileImageAuditCard>
             </div>);
           })}
         </div>))}

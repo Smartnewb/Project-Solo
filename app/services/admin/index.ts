@@ -171,8 +171,9 @@ export {
 	type ProfileCurationReviewImage,
 	type ProfileCurationReviewUser,
 } from './profile-curation';
-export { profileImageAudit } from './profile-image-audit';
+export { ADMIN_APPEARANCE_TAGS, profileImageAudit } from './profile-image-audit';
 export type {
+	AdminAppearanceTag,
 	ProfileImageAuditActionResult,
 	ProfileImageAuditActionResultStatus,
 	ProfileImageAuditBlacklistHandoff,
@@ -191,6 +192,8 @@ export type {
 	ProfileImageAuditRiskSignals,
 	ProfileImageAuditSiblingImage,
 	ProfileImageAuditStatus,
+	ProfileImageAuditUpdateAppearanceTagsRequest,
+	ProfileImageAuditUpdateAppearanceTagsResponse,
 	ProfileImageAuditValidation,
 	ProfileImageAuditValidationDecision,
 } from './profile-image-audit';

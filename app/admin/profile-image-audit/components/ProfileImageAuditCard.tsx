@@ -2,9 +2,9 @@
 import { Button, Chip, Modal, TextField, Label, Checkbox, Select, ListBox } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
-import type { ProfileImageAuditItem, ProfileImageAuditProfileRank } from '@/app/services/admin';
-import { PROFILE_RANK_OPTIONS } from '../constants';
-import { formatAuditStatus, formatAgeGender, formatImageKind, formatImageSlot, formatProfileRank, formatReviewedType, formatReviewStatus, formatValidationSummary, parseProfileRank, } from '../profile-image-audit-utils';
+import type { AdminAppearanceTag, ProfileImageAuditItem, ProfileImageAuditProfileRank } from '@/app/services/admin';
+import { PROFILE_RANK_OPTIONS, QUICK_APPEARANCE_TAG_OPTIONS } from '../constants';
+import { formatAuditStatus, formatAgeGender, formatImageKind, formatImageSlot, formatProfileRank, formatReviewedType, formatReviewStatus, formatValidationSummary, normalizeAdminAppearanceTags, parseProfileRank, shouldShowQuickAppearanceTags, } from '../profile-image-audit-utils';
 import { ProfileImageAuditDetailDrawer } from './ProfileImageAuditDetailDrawer';
 import { BlindPhotoComparison } from './BlindPhotoComparison';
 type Props = {
@@ -13,6 +13,9 @@ type Props = {
     readonly onToggle: (profileImageId: string) => void;
     readonly onRankChange: (item: ProfileImageAuditItem, rank: ProfileImageAuditProfileRank) => void;
     readonly rankUpdating: boolean;
+    readonly onAppearanceTagToggle?: (item: ProfileImageAuditItem, tag: AdminAppearanceTag) => void;
+    readonly appearanceTagsUpdating?: boolean;
+    readonly appearanceTagsSaved?: boolean;
 };
 /** 사진은 그대로 두고 위에 검수 결과를 얹는다. 거절은 어둡게 가리고, 정상·2차 검토는 모서리 표시만 한다. */
 function AuditStatusOverlay({ item }: { readonly item: ProfileImageAuditItem }) {
@@ -52,7 +55,55 @@ function CurationOriginalPhoto({ item, onOpen }: { readonly item: ProfileImageAu
           </div>)}
       </div>);
 }
-export function ProfileImageAuditCard({ item, selected, onToggle, onRankChange, rankUpdating }: Props) {
+/** 남성 대표사진 카드에 붙는 비공개 외모 퀵 태그 1클릭 토글 스트립. */
+function QuickAppearanceTagsStrip({
+    item,
+    onToggleTag,
+    updating,
+    saved,
+}: {
+    readonly item: ProfileImageAuditItem;
+    readonly onToggleTag?: (item: ProfileImageAuditItem, tag: AdminAppearanceTag) => void;
+    readonly updating: boolean;
+    readonly saved: boolean;
+}) {
+    const activeTags = new Set(normalizeAdminAppearanceTags(item.adminAppearanceTags));
+    return (<div data-testid="audit-quick-appearance-tags" role="group" aria-label="외모 퀵 태그 (비공개)" onClick={(event) => event.stopPropagation()} style={{ marginTop: 8, marginBottom: 8, backgroundColor: '#f8faff', border: '1px solid #c7d2fe', borderRadius: 10, padding: '8px 9px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+          <span style={{ fontSize: 11, fontWeight: 800, color: '#3730a3' }}>외모 퀵 태그 (비공개)</span>
+          {updating ? (<span data-testid="audit-quick-tags-saving" style={{ fontSize: 10, fontWeight: 700, color: '#64748b' }}>저장 중...</span>) : saved ? (<span data-testid="audit-quick-tags-saved" style={{ fontSize: 10, fontWeight: 800, color: '#047857' }}>✓ 저장됨</span>) : null}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {QUICK_APPEARANCE_TAG_OPTIONS.map((option) => {
+              const active = activeTags.has(option.value);
+              return (<button key={option.value} type="button" data-testid={`quick-appearance-tag-${option.value}`} aria-pressed={active} disabled={updating} onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleTag?.(item, option.value);
+              }} style={{
+                  border: `1px solid ${active ? option.activeBorder : '#cbd5e1'}`,
+                  backgroundColor: active ? option.activeBackground : '#ffffff',
+                  color: active ? '#ffffff' : '#334155',
+                  boxShadow: active ? option.activeShadow : 'none',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '4px 7px',
+                  borderRadius: 999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  whiteSpace: 'nowrap',
+                  cursor: updating ? 'wait' : 'pointer',
+                  opacity: updating ? 0.65 : 1,
+                  lineHeight: 1.2,
+              }}>
+                  {active && <span aria-hidden="true">✓</span>}
+                  <span>{option.label}</span>
+                </button>);
+          })}
+        </div>
+      </div>);
+}
+export function ProfileImageAuditCard({ item, selected, onToggle, onRankChange, rankUpdating, onAppearanceTagToggle, appearanceTagsUpdating = false, appearanceTagsSaved = false }: Props) {
     const [src, setSrc] = useState(item.imageUrl);
     const [imageFailed, setImageFailed] = useState(false);
     // 같은 카드 인스턴스가 다른 URL 을 받으면 이전 src/실패 상태가 남지 않게 초기화한다.
@@ -116,6 +167,7 @@ export function ProfileImageAuditCard({ item, selected, onToggle, onRankChange, 
                 {option.label}
               </ListBox.Item>))}
           </ListBox></Select.Popover></Select>
+          {shouldShowQuickAppearanceTags(item) && (<QuickAppearanceTagsStrip item={item} onToggleTag={onAppearanceTagToggle} updating={appearanceTagsUpdating} saved={appearanceTagsSaved}></QuickAppearanceTagsStrip>)}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <Chip size="sm">{item.characterVersion === 'v1' ? '캐릭터 v1' : item.characterVersion === 'v2' ? '캐릭터 v2' : item.presentationMode === 'BLIND' ? '블라인드' : '일반 사진'}</Chip>
             <Chip size="sm">{formatProfileRank(item.profileRank)}</Chip>

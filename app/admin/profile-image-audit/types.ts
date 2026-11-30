@@ -19,6 +19,7 @@ export type AuditFilters = Pick<
   | 'validationDecision'
   | 'includeSuspended'
   | 'includeBlacklisted'
+  | 'lastLoginWithinDays'
 >;
 
 export type SelectedAuditGroup = {
