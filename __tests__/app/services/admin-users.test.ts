@@ -1,4 +1,5 @@
 jest.mock('@/shared/lib/http/admin-fetch', () => ({
+  adminDelete: jest.fn(),
   adminGet: jest.fn(),
   adminPost: jest.fn(),
   adminPatch: jest.fn(),
@@ -6,7 +7,7 @@ jest.mock('@/shared/lib/http/admin-fetch', () => ({
 }));
 
 import { userAppearance } from '@/app/services/admin/users';
-import { adminGet, adminPost, adminPatch } from '@/shared/lib/http/admin-fetch';
+import { adminDelete, adminGet, adminPost, adminPatch } from '@/shared/lib/http/admin-fetch';
 
 describe('userAppearance service', () => {
   beforeEach(() => {
@@ -326,6 +327,129 @@ describe('userAppearance service', () => {
     expect(adminPost).toHaveBeenNthCalledWith(2, '/admin/v2/profile-review/university-verification/reject', {
       userId: '123',
     });
+  });
+
+  it('reviewTarget(submission/legacy)을 승인·반려 요청 body에 그대로 전달한다', async () => {
+    (adminPost as jest.Mock).mockResolvedValue({ data: { success: true } });
+
+    const submissionTarget = {
+      kind: 'submission' as const,
+      id: 'sub-101',
+      version: '2026-12-01T00:00:00.000Z',
+    };
+    const legacyTarget = {
+      kind: 'legacy' as const,
+      id: 'legacy-202',
+      version: 'v3',
+    };
+
+    await userAppearance.approveUniversityVerification('123', 'university', {
+      reviewTarget: submissionTarget,
+    });
+    await userAppearance.rejectUniversityVerification('456', 'workplace', {
+      reviewTarget: legacyTarget,
+    });
+
+    expect(adminPost).toHaveBeenNthCalledWith(1, '/admin/v2/profile-review/university-verification/approve', {
+      userId: '123',
+      type: 'university',
+      reviewTarget: submissionTarget,
+    });
+    expect(adminPost).toHaveBeenNthCalledWith(2, '/admin/v2/profile-review/university-verification/reject', {
+      userId: '456',
+      type: 'workplace',
+      reviewTarget: legacyTarget,
+    });
+  });
+
+  it('직장 서류 승인 시 reviewTarget과 공식 회사명(companyName)을 동시 전달하고 공개 플래그는 보내지 않는다', async () => {
+    (adminPost as jest.Mock).mockResolvedValue({ data: { success: true } });
+
+    const reviewTarget = {
+      kind: 'submission' as const,
+      id: 'sub-work-1',
+      version: 'v2',
+    };
+
+    await userAppearance.approveUniversityVerification('789', 'workplace', {
+      reviewTarget,
+      companyName: ' 삼성전자 ',
+    });
+    await userAppearance.approveUniversityVerification('789', 'workplace', {
+      reviewTarget,
+      companyName: '   ',
+    });
+    await userAppearance.approveUniversityVerification('789', 'workplace', '카카오');
+
+    expect(adminPost).toHaveBeenNthCalledWith(1, '/admin/v2/profile-review/university-verification/approve', {
+      userId: '789',
+      type: 'workplace',
+      companyName: '삼성전자',
+      reviewTarget,
+    });
+    expect(adminPost).toHaveBeenNthCalledWith(2, '/admin/v2/profile-review/university-verification/approve', {
+      userId: '789',
+      type: 'workplace',
+      reviewTarget,
+    });
+    expect(adminPost).toHaveBeenNthCalledWith(3, '/admin/v2/profile-review/university-verification/approve', {
+      userId: '789',
+      type: 'workplace',
+      companyName: '카카오',
+    });
+  });
+
+  it('직장 공식 회사명 카탈로그 조회 및 철회 엔드포인트를 호출한다', async () => {
+    (adminGet as jest.Mock).mockResolvedValue({
+      data: { companies: [{ name: '삼성전자', category: 'IT/전자' }] },
+    });
+    (adminDelete as jest.Mock).mockResolvedValue({
+      data: { success: true, cleared: true, message: 'ok' },
+    });
+
+    const companies = await userAppearance.getWorkplaceCompanies();
+    const cleared = await userAppearance.clearWorkplaceCompany('user/123');
+
+    expect(adminGet).toHaveBeenCalledWith('/admin/v2/profile-review/workplace-companies');
+    expect(companies).toEqual([{ name: '삼성전자', category: 'IT/전자' }]);
+    expect(adminDelete).toHaveBeenCalledWith('/admin/v2/profile-review/workplace-company/user%2F123');
+    expect(cleared).toEqual({ success: true, cleared: true, message: 'ok' });
+  });
+
+  it('getUniversityVerificationPending 응답의 reviewTarget을 항목에 그대로 보존한다', async () => {
+    const reviewTarget = {
+      kind: 'submission' as const,
+      id: 'sub-999',
+      version: 'ver-1',
+    };
+    (adminGet as jest.Mock).mockResolvedValue({
+      data: {
+        users: [
+          {
+            id: 'user-1',
+            name: '홍길동',
+            reviewTarget,
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 10,
+        totalPages: 1,
+        queue: 'pending',
+        counts: { pending: 1, postReview: 0 },
+      },
+    });
+
+    const result = await userAppearance.getUniversityVerificationPending({
+      page: 1,
+      limit: 10,
+      queue: 'pending',
+    });
+
+    expect(adminGet).toHaveBeenCalledWith(
+      '/admin/v2/profile-review/university-verification/pending?page=1&limit=10&queue=pending',
+    );
+    expect(result.users?.[0]?.reviewTarget).toEqual(reviewTarget);
   });
 
   it('derives accountStatus from isSuspended in user details', async () => {

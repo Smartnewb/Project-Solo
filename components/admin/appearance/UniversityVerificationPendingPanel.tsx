@@ -18,95 +18,44 @@ import {
   TextField,
 } from "@heroui/react";
 
-import { CircleCheck, CircleX, Eye, GraduationCap } from "lucide-react";
+import { CircleCheck, CircleX, Eye, GraduationCap, RefreshCw } from "lucide-react";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 import AdminService from "@/app/services/admin";
+import type {
+  UniversityVerificationPendingItem,
+  UniversityVerificationPendingResponse,
+  VerificationQueueType,
+  VerificationReviewTarget,
+  WorkplaceCompanyCatalogItem,
+} from "@/app/services/admin";
+import { getAdminErrorMessage } from "@/shared/lib/http/admin-fetch";
 import { useToast } from "@/shared/ui/admin/toast";
 import UserDetailModal, { UserDetail } from "./UserDetailModal";
+import {
+  type QueueSupportState,
+  type VerificationQueueTab,
+  canProcessVerificationRow,
+  classifyVerificationActionError,
+  evaluateQueueSupport,
+  getConfirmSubject,
+  getDocumentSummary,
+  getRowBlockReason,
+  getVerificationRowKey,
+  getVerificationType,
+  isPostReviewItem,
+} from "./university-verification-review";
 
-type VerificationQueueTab = "pending" | "post_review";
-
-interface UniversityVerificationUser {
-  id: string;
-  name: string;
-  age?: number;
-  birthday?: string;
-  email: string;
-  phoneNumber: string;
-  profileImageUrl?: string;
-  universityName: string;
-  departmentName: string;
-  grade: string;
-  studentNumber: string;
-  certificateImageUrl: string;
-  createdAt: string;
-  verifiedAt?: string | null;
-  isPostReview?: boolean;
-  // 서류 종류: 'university'(대학) | 'workplace'(직장). 옛 응답에는 없을 수 있다.
-  type?: string;
-  documentType?: string | null;
-  kind?: string | null;
-  // 승인하면 직장인 요금이 내려가는 신청이면 DOWN (서버 priceTierChange)
-  priceTierChange?: "DOWN" | "UP" | "NONE" | null;
-}
-
-// 서류 이름 (서버 documentType)
-const DOCUMENT_TYPE_LABELS: Record<string, string> = {
-  SCHOOL_EMAIL: "학교 이메일",
-  STUDENT_ID: "학생증",
-  ENROLLMENT: "재학증명서",
-  GRAD_STUDENT_ID: "대학원 학생증",
-  GRAD_ENROLLMENT: "대학원 재학증명서",
-  GRADUATION_CERTIFICATE: "졸업증명서",
-  EMPLOYEE_ID: "사원증",
-  EMPLOYMENT_CERTIFICATE: "재직증명서",
-  INTERN_CONFIRMATION: "인턴 확인서",
+const EMPTY_QUEUE_SUPPORT: QueueSupportState = {
+  queueUnsupported: false,
+  hasMissingReviewTarget: false,
+  warningMessage: null,
 };
-
-// 승인·반려 요청에 넘길 서류 종류: 'workplace'만 직장, 나머지는 대학
-const getVerificationType = (
-  user: UniversityVerificationUser,
-): "university" | "workplace" =>
-  user.type === "workplace" ? "workplace" : "university";
-
-// 목록 행과 확인 창에 보여줄 '대학/직장 · 서류 이름(· 승격)'
-const getDocumentSummary = (user: UniversityVerificationUser) => {
-  const typeLabel = getVerificationType(user) === "workplace" ? "직장" : "대학";
-  const documentLabel =
-    (user.documentType && DOCUMENT_TYPE_LABELS[user.documentType]) || "학생증";
-  const parts = [typeLabel, documentLabel];
-  // 서버 kind: NEW(신규) | UPGRADE(승격)
-  if (user.kind === "UPGRADE") parts.push("승격");
-  if (user.priceTierChange === "DOWN") parts.push("요금이 내려가는 변경");
-  return parts.join(" · ");
-};
-
-// 확인 창 제목·본문의 인증 이름: 직장 서류면 '직장', 아니면 기존대로 '학생증'
-const getConfirmSubject = (user: UniversityVerificationUser | null) =>
-  user && getVerificationType(user) === "workplace" ? "직장" : "학생증";
-
-// 같은 회원이 대학·직장 서류를 함께 올릴 수 있어 id+type으로 행을 구분한다.
-const getRowKey = (user: UniversityVerificationUser) =>
-  `${user.id}:${getVerificationType(user)}`;
-
-interface UniversityVerificationResponse {
-  users: UniversityVerificationUser[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  queue?: "pending" | "post_review" | "all";
-  counts?: {
-    pending: number;
-    postReview: number;
-  };
-}
 
 interface ConfirmDialog {
   open: boolean;
-  user: UniversityVerificationUser | null;
+  user: UniversityVerificationPendingItem | null;
   action: "approve" | "reject" | null;
 }
 
@@ -117,15 +66,23 @@ interface CertificateDialog {
 
 export default function UniversityVerificationPendingPanel() {
   const toast = useToast();
+  const latestRequestRef = useRef(0);
+  const actionInFlightRef = useRef(false);
   const [activeQueue, setActiveQueue] =
     useState<VerificationQueueTab>("pending");
+  const [loadedQueue, setLoadedQueue] = useState<
+    VerificationQueueType | undefined
+  >(undefined);
+  const [queueSupport, setQueueSupport] =
+    useState<QueueSupportState>(EMPTY_QUEUE_SUPPORT);
   const [queueCounts, setQueueCounts] = useState<{
     pending: number;
     postReview: number;
   } | null>(null);
-  const [users, setUsers] = useState<UniversityVerificationUser[]>([]);
+  const [users, setUsers] = useState<UniversityVerificationPendingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
@@ -138,6 +95,12 @@ export default function UniversityVerificationPendingPanel() {
     user: null,
     action: null,
   });
+  const [workplaceCompanies, setWorkplaceCompanies] = useState<
+    WorkplaceCompanyCatalogItem[]
+  >([]);
+  const [loadingCompanies, setLoadingCompanies] = useState(false);
+  const [companySearch, setCompanySearch] = useState("");
+  const [selectedCompanyName, setSelectedCompanyName] = useState("");
 
   const [certificateDialog, setCertificateDialog] = useState<CertificateDialog>(
     {
@@ -168,7 +131,9 @@ export default function UniversityVerificationPendingPanel() {
     queue?: VerificationQueueTab;
     name?: string;
     university?: string;
+    preserveStaleNotice?: boolean;
   }) => {
+    const requestId = ++latestRequestRef.current;
     const targetPage = overrides?.page ?? page;
     const targetQueue = overrides?.queue ?? activeQueue;
     const targetName = overrides?.name ?? nameFilter;
@@ -177,8 +142,11 @@ export default function UniversityVerificationPendingPanel() {
     try {
       setLoading(true);
       setError(null);
+      if (!overrides?.preserveStaleNotice) {
+        setStaleNotice(null);
+      }
 
-      const response: UniversityVerificationResponse =
+      const response: UniversityVerificationPendingResponse =
         await AdminService.userAppearance.getUniversityVerificationPending({
           page: targetPage + 1, // API는 1부터 시작
           limit: rowsPerPage,
@@ -187,28 +155,50 @@ export default function UniversityVerificationPendingPanel() {
           queue: targetQueue,
         });
 
-      setUsers(response.users);
-      setTotalItems(response.total);
-      if (response.counts) {
+      if (requestId !== latestRequestRef.current) return;
+
+      const list = Array.isArray(response?.users) ? response.users : [];
+      const total =
+        response?.total ?? response?.pagination?.total ?? list.length;
+      const support = evaluateQueueSupport(response, targetQueue);
+
+      setUsers(list);
+      setTotalItems(total);
+      setLoadedQueue(response?.queue);
+      setQueueSupport(support);
+
+      if (response?.counts) {
         setQueueCounts(response.counts);
-      } else {
+      } else if (!support.queueUnsupported) {
         setQueueCounts((prev) => ({
           pending:
-            targetQueue === "pending" ? response.total : (prev?.pending ?? 0),
+            targetQueue === "pending" ? total : (prev?.pending ?? 0),
           postReview:
-            targetQueue === "post_review"
-              ? response.total
-              : (prev?.postReview ?? 0),
+            targetQueue === "post_review" ? total : (prev?.postReview ?? 0),
         }));
       }
-    } catch (err: any) {
+
+      if (list.length === 0 && total > 0 && targetPage > 0) {
+        const totalPages =
+          response?.totalPages ?? Math.max(1, Math.ceil(total / rowsPerPage));
+        const fallbackPage = Math.max(0, totalPages - 1);
+        if (fallbackPage !== targetPage) {
+          setPage(fallbackPage);
+        }
+      }
+    } catch (err: unknown) {
+      if (requestId !== latestRequestRef.current) return;
       console.error("대학교 인증 신청 사용자 조회 중 오류:", err);
       setError(
-        err.message ||
+        getAdminErrorMessage(
+          err,
           "대학교 인증 신청 사용자 목록을 불러오는 중 오류가 발생했습니다.",
+        ),
       );
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -219,7 +209,8 @@ export default function UniversityVerificationPendingPanel() {
 
   // 대기열 탭 전환 핸들러
   const handleSelectQueue = (nextQueue: VerificationQueueTab) => {
-    if (nextQueue === activeQueue) return;
+    if (nextQueue === activeQueue || actionLoading !== null) return;
+    setStaleNotice(null);
     setActiveQueue(nextQueue);
     setPage(0);
   };
@@ -255,18 +246,44 @@ export default function UniversityVerificationPendingPanel() {
 
   // 확인 다이얼로그 열기
   const handleOpenConfirmDialog = (
-    user: UniversityVerificationUser,
+    user: UniversityVerificationPendingItem,
     action: "approve" | "reject",
   ) => {
+    if (!canProcessVerificationRow(user, queueSupport)) {
+      const blockMessage =
+        queueSupport.warningMessage ??
+        "심사 대상 정보(reviewTarget)가 없어 승인·거절을 처리할 수 없습니다.";
+      toast.warning(blockMessage);
+      return;
+    }
+    setCompanySearch("");
+    setSelectedCompanyName("");
     setConfirmDialog({
       open: true,
       user,
       action,
     });
+    if (
+      action === "approve" &&
+      getVerificationType(user) === "workplace" &&
+      workplaceCompanies.length === 0 &&
+      !loadingCompanies
+    ) {
+      setLoadingCompanies(true);
+      AdminService.userAppearance
+        .getWorkplaceCompanies()
+        .then((list) => setWorkplaceCompanies(list))
+        .catch((err) => {
+          console.error("직장 공식 회사명 목록 조회 오류:", err);
+        })
+        .finally(() => setLoadingCompanies(false));
+    }
   };
 
   // 확인 다이얼로그 닫기
   const handleCloseConfirmDialog = () => {
+    setCompanySearch("");
+    setSelectedCompanyName("");
     setConfirmDialog({
       open: false,
       user: null,
@@ -322,25 +339,69 @@ export default function UniversityVerificationPendingPanel() {
   // 승인/거절 처리
   const handleConfirmAction = async () => {
     if (!confirmDialog.user || !confirmDialog.action) return;
+    if (actionInFlightRef.current) return;
+
+    const targetUser = confirmDialog.user;
+    const targetAction = confirmDialog.action;
+    const targetPostReview = isPostReviewItem(
+      targetUser,
+      activeQueue,
+      loadedQueue,
+    );
+
+    if (!canProcessVerificationRow(targetUser, queueSupport)) {
+      const blockMessage =
+        queueSupport.warningMessage ??
+        "심사 대상 정보(reviewTarget)가 없어 승인·거절을 처리할 수 없습니다.";
+      toast.warning(blockMessage);
+      handleCloseConfirmDialog();
+      return;
+    }
+
+    const reviewTarget = targetUser.reviewTarget as VerificationReviewTarget;
+    const handledKey = getVerificationRowKey(targetUser);
+    const verificationType = getVerificationType(targetUser);
+
+    actionInFlightRef.current = true;
+    setActionLoading(handledKey);
+    setError(null);
+    setStaleNotice(null);
 
     try {
-      setActionLoading(confirmDialog.user.id);
-
-      if (confirmDialog.action === "approve") {
+      if (targetAction === "approve") {
+        const companyName =
+          verificationType === "workplace"
+            ? selectedCompanyName.trim() || undefined
+            : undefined;
         await AdminService.userAppearance.approveUniversityVerification(
-          confirmDialog.user.id,
-          getVerificationType(confirmDialog.user),
+          targetUser.id,
+          verificationType,
+          {
+            reviewTarget,
+            ...(companyName ? { companyName } : {}),
+          },
         );
       } else {
         await AdminService.userAppearance.rejectUniversityVerification(
-          confirmDialog.user.id,
-          getVerificationType(confirmDialog.user),
+          targetUser.id,
+          verificationType,
+          { reviewTarget },
         );
       }
 
-      // 목록에서 처리한 행(id+type)만 제거
-      const handledKey = getRowKey(confirmDialog.user);
-      setUsers((prev) => prev.filter((user) => getRowKey(user) !== handledKey));
+      const successMessage = targetPostReview
+        ? targetAction === "approve"
+          ? "사후 확인 완료 처리했습니다."
+          : "자동승인 취소 처리했습니다."
+        : targetAction === "approve"
+          ? "서류 인증을 승인했습니다."
+          : "서류 인증을 거절했습니다.";
+      toast.success(successMessage);
+
+      // 목록에서 처리한 행(reviewTarget 포함)을 즉시 제거한 뒤 최신 목록으로 동기화
+      setUsers((prev) =>
+        prev.filter((user, idx) => getVerificationRowKey(user, idx) !== handledKey),
+      );
       setTotalItems((prev) => Math.max(0, prev - 1));
       setQueueCounts((prev) =>
         prev
@@ -359,12 +420,29 @@ export default function UniversityVerificationPendingPanel() {
       );
 
       handleCloseConfirmDialog();
-    } catch (err: any) {
-      console.error("대학교 인증 처리 중 오류:", err);
-      const message = err.message || "대학교 인증 처리 중 오류가 발생했습니다.";
-      setError(message);
-      toast.error(message);
+      const nextPage = users.length <= 1 && page > 0 ? page - 1 : page;
+      if (nextPage !== page) {
+        setPage(nextPage);
+      } else {
+        await fetchUsers({ page: nextPage });
+      }
+    } catch (err: unknown) {
+      const classified = classifyVerificationActionError(
+        err,
+        "대학교 인증 처리 중 오류가 발생했습니다.",
+      );
+      if (classified.isStale) {
+        handleCloseConfirmDialog();
+        setStaleNotice(classified.message);
+        toast.warning(classified.message);
+        await fetchUsers({ preserveStaleNotice: true });
+      } else {
+        console.error("대학교 인증 처리 중 오류:", err);
+        setError(classified.message);
+        toast.error(classified.message);
+      }
     } finally {
+      actionInFlightRef.current = false;
       setActionLoading(null);
     }
   };
@@ -382,14 +460,26 @@ export default function UniversityVerificationPendingPanel() {
   };
 
   const isPostReviewTab = activeQueue === "post_review";
-  const isDialogPostReview = Boolean(
-    confirmDialog.user?.isPostReview || isPostReviewTab,
-  );
+  const isDialogPostReview = confirmDialog.user
+    ? isPostReviewItem(confirmDialog.user, activeQueue, loadedQueue)
+    : isPostReviewTab;
 
   return (
     <div>
-      <div className={"text-lg font-semibold text-neutral-900"}>
-        학생증 인증 신청 관리
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={"text-lg font-semibold text-neutral-900"}>
+          학생증 인증 신청 관리
+        </div>
+        <Button
+          onClick={() => fetchUsers()}
+          variant={"secondary"}
+          isDisabled={loading || actionLoading !== null}
+          size={"sm"}
+          className="rounded-xl"
+        >
+          <RefreshCw size={15} />
+          새로고침
+        </Button>
       </div>
       {/* 대기열 서브탭: 미심사 대기 vs OCR 자동승인 사후확인 */}
       <div
@@ -401,6 +491,7 @@ export default function UniversityVerificationPendingPanel() {
           type="button"
           role="tab"
           aria-selected={activeQueue === "pending"}
+          disabled={actionLoading !== null}
           onClick={() => handleSelectQueue("pending")}
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
             activeQueue === "pending"
@@ -423,6 +514,7 @@ export default function UniversityVerificationPendingPanel() {
           type="button"
           role="tab"
           aria-selected={activeQueue === "post_review"}
+          disabled={actionLoading !== null}
           onClick={() => handleSelectQueue("post_review")}
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
             activeQueue === "post_review"
@@ -448,6 +540,16 @@ export default function UniversityVerificationPendingPanel() {
           ? "OCR이 이미 자동 승인해 인증이 열린 건입니다. 원본 서류를 확인한 뒤 확인 완료(원본 파기) 또는 승인 취소로 정리하세요."
           : "OCR 자동승인을 통과하지 못한 학생증과 대학원·졸업·직장 서류입니다."}
       </p>
+      {queueSupport.warningMessage && (
+        <Alert style={{ marginBottom: 12 }} status="warning" role="alert">
+          <Alert.Content>{queueSupport.warningMessage}</Alert.Content>
+        </Alert>
+      )}
+      {staleNotice && (
+        <Alert style={{ marginBottom: 12 }} status="warning" role="alert">
+          <Alert.Content>{staleNotice}</Alert.Content>
+        </Alert>
+      )}
       {error && (
         <Alert style={{ marginBottom: 12 }} status="danger" role="alert">
           <Alert.Content>{error}</Alert.Content>
@@ -526,12 +628,19 @@ export default function UniversityVerificationPendingPanel() {
                 : "미심사 대기 중인 인증 신청이 없습니다."}
             </div>
           ) : (
-            users.map((user) => {
-              const rowPostReview = Boolean(
-                user.isPostReview || isPostReviewTab,
+            users.map((user, index) => {
+              const rowPostReview = isPostReviewItem(
+                user,
+                activeQueue,
+                loadedQueue,
               );
+              const rowActionable = canProcessVerificationRow(
+                user,
+                queueSupport,
+              );
+              const blockReason = getRowBlockReason(user, queueSupport);
               return (
-                <Card key={getRowKey(user)}>
+                <Card key={getVerificationRowKey(user, index)}>
                   <Card.Content>
                     <div
                       style={{
@@ -602,6 +711,11 @@ export default function UniversityVerificationPendingPanel() {
                             OCR 자동승인
                           </span>
                         )}
+                        {blockReason && (
+                          <span className="ml-1.5 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                            {blockReason}
+                          </span>
+                        )}
                       </div>
                       <div className={"text-sm text-neutral-700"}>
                         {rowPostReview ? "자동승인일" : "신청일"}:{" "}
@@ -641,7 +755,7 @@ export default function UniversityVerificationPendingPanel() {
                             handleOpenConfirmDialog(user, "approve")
                           }
                           variant={"primary"}
-                          isDisabled={actionLoading === user.id}
+                          isDisabled={!rowActionable || actionLoading !== null}
                           size={"md"}
                           className="rounded-xl"
                         >
@@ -653,7 +767,7 @@ export default function UniversityVerificationPendingPanel() {
                             handleOpenConfirmDialog(user, "reject")
                           }
                           variant={"danger"}
-                          isDisabled={actionLoading === user.id}
+                          isDisabled={!rowActionable || actionLoading !== null}
                           size={"md"}
                           className="rounded-xl"
                         >
@@ -716,12 +830,19 @@ export default function UniversityVerificationPendingPanel() {
                   </td>
                 </tr>
               ) : (
-                users.map((user) => {
-                  const rowPostReview = Boolean(
-                    user.isPostReview || isPostReviewTab,
+                users.map((user, index) => {
+                  const rowPostReview = isPostReviewItem(
+                    user,
+                    activeQueue,
+                    loadedQueue,
                   );
+                  const rowActionable = canProcessVerificationRow(
+                    user,
+                    queueSupport,
+                  );
+                  const blockReason = getRowBlockReason(user, queueSupport);
                   return (
-                    <tr key={getRowKey(user)}>
+                    <tr key={getVerificationRowKey(user, index)}>
                       <td>
                         <HeroActionButton
                           variant="ghost"
@@ -770,6 +891,11 @@ export default function UniversityVerificationPendingPanel() {
                               OCR 자동승인
                             </span>
                           )}
+                          {blockReason && (
+                            <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              {blockReason}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>
@@ -802,7 +928,7 @@ export default function UniversityVerificationPendingPanel() {
                               handleOpenConfirmDialog(user, "approve")
                             }
                             variant={"primary"}
-                            isDisabled={actionLoading === user.id}
+                            isDisabled={!rowActionable || actionLoading !== null}
                             size={"sm"}
                             className="rounded-xl"
                           >
@@ -814,7 +940,7 @@ export default function UniversityVerificationPendingPanel() {
                               handleOpenConfirmDialog(user, "reject")
                             }
                             variant={"danger"}
-                            isDisabled={actionLoading === user.id}
+                            isDisabled={!rowActionable || actionLoading !== null}
                             size={"sm"}
                             className="rounded-xl"
                           >
@@ -900,8 +1026,8 @@ export default function UniversityVerificationPendingPanel() {
               <Modal.Heading>
                 {isDialogPostReview
                   ? confirmDialog.action === "approve"
-                    ? "학생증 사후 확인 완료"
-                    : "학생증 자동승인 취소"
+                    ? `${getConfirmSubject(confirmDialog.user)} 사후 확인 완료`
+                    : `${getConfirmSubject(confirmDialog.user)} 자동승인 취소`
                   : `${getConfirmSubject(confirmDialog.user)} 인증 ${
                       confirmDialog.action === "approve" ? "승인" : "거절"
                     }`}
@@ -912,15 +1038,17 @@ export default function UniversityVerificationPendingPanel() {
                 {isDialogPostReview ? (
                   confirmDialog.action === "approve" ? (
                     <>
-                      {confirmDialog.user?.name}님의 학생증 자동승인을 사후 확인
-                      완료 처리하시겠습니까? 인증 상태는 유지되며 저장된 원본
-                      이미지만 즉시 파기됩니다.
+                      {confirmDialog.user?.name}님의{" "}
+                      {getConfirmSubject(confirmDialog.user)} 자동승인을 사후
+                      확인 완료 처리하시겠습니까? 인증 상태는 유지되며 저장된
+                      원본 이미지만 즉시 파기됩니다.
                     </>
                   ) : (
                     <>
-                      {confirmDialog.user?.name}님의 학생증 자동승인을
-                      취소하시겠습니까? 대학 인증 상태가 해제되고 재제출 안내
-                      알림이 발송됩니다.
+                      {confirmDialog.user?.name}님의{" "}
+                      {getConfirmSubject(confirmDialog.user)} 자동승인을
+                      취소하시겠습니까? 인증 상태가 해제되고 재제출 안내 알림이
+                      발송됩니다.
                     </>
                   )
                 ) : (
@@ -951,6 +1079,89 @@ export default function UniversityVerificationPendingPanel() {
                   </div>
                 </div>
               )}
+              {confirmDialog.action === "approve" &&
+                confirmDialog.user &&
+                getVerificationType(confirmDialog.user) === "workplace" && (
+                  <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-neutral-900">
+                        공식 회사명 확정 (선택)
+                      </span>
+                      {selectedCompanyName ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCompanyName("")}
+                          className="text-xs font-medium text-neutral-500 underline hover:text-neutral-800"
+                        >
+                          선택 해제 (배지만 표시)
+                        </button>
+                      ) : (
+                        <span className="text-xs text-neutral-500">
+                          비워두면 직장 인증 배지만 표시
+                        </span>
+                      )}
+                    </div>
+                    {selectedCompanyName && (
+                      <div className="mb-2 rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-800">
+                        확정 예정: {selectedCompanyName} (기본 비공개 저장)
+                      </div>
+                    )}
+                    <Input
+                      value={companySearch}
+                      onChange={(e) => setCompanySearch(e.target.value)}
+                      placeholder="회사명 또는 업종 검색 (예: 삼성전자, 카카오, 금융)"
+                      aria-label="공식 회사명 검색"
+                      className="mb-2 w-full bg-white text-sm"
+                    />
+                    {loadingCompanies ? (
+                      <div className="flex items-center gap-2 py-2 text-xs text-neutral-500">
+                        <Spinner size="sm" aria-label="목록 불러오는 중" />
+                        지원 기업 목록 불러오는 중...
+                      </div>
+                    ) : (
+                      <div className="max-h-40 overflow-y-auto rounded-lg border border-neutral-200 bg-white divide-y divide-neutral-100">
+                        {workplaceCompanies
+                          .filter((item) => {
+                            const q = companySearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              item.name.toLowerCase().includes(q) ||
+                              item.category.toLowerCase().includes(q)
+                            );
+                          })
+                          .slice(0, 40)
+                          .map((item) => {
+                            const active = selectedCompanyName === item.name;
+                            return (
+                              <button
+                                key={item.name}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedCompanyName(
+                                    active ? "" : item.name,
+                                  )
+                                }
+                                className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition ${
+                                  active
+                                    ? "bg-purple-50 font-semibold text-purple-900"
+                                    : "text-neutral-800 hover:bg-neutral-50"
+                                }`}
+                              >
+                                <span>{item.name}</span>
+                                <span className="text-[11px] text-neutral-400">
+                                  {item.category}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    )}
+                    <p className="mt-2 text-[11px] leading-4 text-neutral-500">
+                      지원 카탈로그에 있는 공식 회사명만 선택할 수 있으며, 회원이
+                      직접 공개를 켠 경우에만 프로필에 표시됩니다.
+                    </p>
+                  </div>
+                )}
             </Modal.Body>
             <Modal.Footer>
               <Button
@@ -967,7 +1178,10 @@ export default function UniversityVerificationPendingPanel() {
                 variant={
                   confirmDialog.action === "reject" ? "danger" : "primary"
                 }
-                isDisabled={actionLoading !== null}
+                isDisabled={
+                  actionLoading !== null ||
+                  !canProcessVerificationRow(confirmDialog.user, queueSupport)
+                }
                 size={"md"}
                 className="rounded-xl"
               >

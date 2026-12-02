@@ -1,4 +1,4 @@
-import { adminGet, adminPost, adminPatch, adminPut, adminRequest } from '@/shared/lib/http/admin-fetch';
+import { adminDelete, adminGet, adminPost, adminPatch, adminPut, adminRequest } from '@/shared/lib/http/admin-fetch';
 import { universities } from './system';
 import type { FormattedData } from './_shared';
 
@@ -69,6 +69,75 @@ function normalizeAppearanceUser(user: any) {
 			: {}),
 		approvalMode: user.approvalMode ?? user.approval_mode,
 	};
+}
+
+export type VerificationReviewTargetKind = 'submission' | 'legacy';
+
+export interface VerificationReviewTarget {
+	kind: VerificationReviewTargetKind;
+	id: string;
+	version: string;
+}
+
+export type VerificationDocumentScope = 'university' | 'workplace';
+
+export type VerificationQueueType = 'pending' | 'post_review' | 'all';
+
+export interface UniversityVerificationPendingItem {
+	id: string;
+	name: string;
+	age?: number;
+	birthday?: string;
+	email: string;
+	phoneNumber: string;
+	profileImageUrl?: string;
+	universityName: string;
+	departmentName: string;
+	grade: string;
+	studentNumber: string;
+	certificateImageUrl: string;
+	createdAt: string;
+	verifiedAt?: string | null;
+	isPostReview?: boolean;
+	/** 서류 종류: 'university'(대학) | 'workplace'(직장). 구서버 응답에는 없을 수 있다. */
+	type?: string;
+	documentType?: string | null;
+	kind?: string | null;
+	/** 승인 시 직장인 요금이 내려가는 변경이면 DOWN */
+	priceTierChange?: 'DOWN' | 'UP' | 'NONE' | null;
+	/** API 계약: 심사 대상 식별/버전 정보. 승인·반려 요청에 그대로 전달한다. */
+	reviewTarget?: VerificationReviewTarget | null;
+}
+
+export interface UniversityVerificationPendingResponse {
+	users?: UniversityVerificationPendingItem[];
+	items?: UniversityVerificationPendingItem[];
+	total?: number;
+	page?: number;
+	limit?: number;
+	totalPages?: number;
+	pagination?: {
+		total?: number;
+		page?: number;
+		limit?: number;
+		totalPages?: number;
+	};
+	queue?: VerificationQueueType;
+	counts?: {
+		pending: number;
+		postReview: number;
+	};
+}
+
+export interface WorkplaceCompanyCatalogItem {
+	name: string;
+	category: string;
+}
+
+export interface UniversityVerificationActionOptions {
+	reviewTarget?: VerificationReviewTarget;
+	/** 직장 서류 승인 시 관리자가 화이트리스트 카탈로그에서 확정한 공식 회사명(선택, 기본 비공개 저장). */
+	companyName?: string;
 }
 
 export const userAppearance = {
@@ -183,23 +252,18 @@ export const userAppearance = {
 		limit?: number;
 		name?: string;
 		university?: string;
-		queue?: 'pending' | 'post_review' | 'all';
-	}) => {
-		const res = await adminGet<{ data: {
-			users: unknown[];
-			total: number;
-			page: number;
-			limit: number;
-			totalPages: number;
-			queue?: 'pending' | 'post_review' | 'all';
-			counts?: { pending: number; postReview: number };
-		} }>('/admin/v2/profile-review/university-verification/pending', {
-			page: String(params.page ?? 1),
-			limit: String(params.limit ?? 10),
-			name: params.name ?? '',
-			university: params.university ?? '',
-			...(params.queue ? { queue: params.queue } : {}),
-		});
+		queue?: VerificationQueueType;
+	}): Promise<UniversityVerificationPendingResponse> => {
+		const res = await adminGet<{ data: UniversityVerificationPendingResponse }>(
+			'/admin/v2/profile-review/university-verification/pending',
+			{
+				page: String(params.page ?? 1),
+				limit: String(params.limit ?? 10),
+				name: params.name ?? '',
+				university: params.university ?? '',
+				...(params.queue ? { queue: params.queue } : {}),
+			},
+		);
 		return res.data;
 	},
 
@@ -883,11 +947,9 @@ export const userAppearance = {
 		limit?: number;
 		name?: string;
 		university?: string;
-		queue?: 'pending' | 'post_review' | 'all';
-	}) => {
+		queue?: VerificationQueueType;
+	}): Promise<UniversityVerificationPendingResponse> => {
 		try {
-			;
-
 			const queryParams = new URLSearchParams();
 			if (params.page) queryParams.append('page', params.page.toString());
 			if (params.limit) queryParams.append('limit', params.limit.toString());
@@ -895,7 +957,7 @@ export const userAppearance = {
 			if (params.university) queryParams.append('university', params.university);
 			if (params.queue) queryParams.append('queue', params.queue);
 
-			const res = await adminGet<{ data: any }>(
+			const res = await adminGet<{ data: UniversityVerificationPendingResponse }>(
 				`/admin/v2/profile-review/university-verification/pending?${queryParams.toString()}`,
 			);
 			const result = res.data;
@@ -907,14 +969,33 @@ export const userAppearance = {
 	},
 
 	// type: 대기 목록 행의 서류 종류(대학/직장). 없으면 서버 기본값(대학)으로 처리된다.
-	approveUniversityVerification: async (userId: string, type?: 'university' | 'workplace') => {
+	// companyNameOrOptions: 직장 서류 공식 회사명(기본 비공개 저장) 및/또는 큐 항목의 reviewTarget을 그대로 전달한다.
+	// 기존 외부 경로는 3번째 인자 생략 또는 문자열 companyName 전달 모두 호환된다.
+	approveUniversityVerification: async (
+		userId: string,
+		type?: VerificationDocumentScope,
+		companyNameOrOptions?: string | UniversityVerificationActionOptions,
+	) => {
 		try {
-			;
+			const companyName =
+				typeof companyNameOrOptions === 'string'
+					? companyNameOrOptions
+					: companyNameOrOptions?.companyName;
+			const reviewTarget =
+				typeof companyNameOrOptions === 'object' && companyNameOrOptions !== null
+					? companyNameOrOptions.reviewTarget
+					: undefined;
+			const trimmedCompany = companyName?.trim();
 
-			const result = await adminPost<{ data: any }>('/admin/v2/profile-review/university-verification/approve', {
-				userId,
-				...(type ? { type } : {}),
-			});
+			const result = await adminPost<{ data: any }>(
+				'/admin/v2/profile-review/university-verification/approve',
+				{
+					userId,
+					...(type ? { type } : {}),
+					...(trimmedCompany ? { companyName: trimmedCompany } : {}),
+					...(reviewTarget ? { reviewTarget } : {}),
+				},
+			);
 
 			return result.data;
 		} catch (error: any) {
@@ -922,15 +1003,38 @@ export const userAppearance = {
 		}
 	},
 
-	// type: 대기 목록 행의 서류 종류(대학/직장). 없으면 서버 기본값(대학)으로 처리된다.
-	rejectUniversityVerification: async (userId: string, type?: 'university' | 'workplace') => {
-		try {
-			;
+	// 직장 서류 승인 시 선택할 공식 회사명 화이트리스트 카탈로그 조회
+	getWorkplaceCompanies: async (): Promise<WorkplaceCompanyCatalogItem[]> => {
+		const res = await adminGet<{ data: { companies?: WorkplaceCompanyCatalogItem[] } }>(
+			'/admin/v2/profile-review/workplace-companies',
+		);
+		return res.data?.companies ?? [];
+	},
 
-			const result = await adminPost<{ data: any }>('/admin/v2/profile-review/university-verification/reject', {
-				userId,
-				...(type ? { type } : {}),
-			});
+	// 회원의 확정 회사명 즉시 철회 (신고·이직·오표시)
+	clearWorkplaceCompany: async (userId: string) => {
+		const res = await adminDelete<{ data: { success: boolean; cleared: boolean; message: string } }>(
+			`/admin/v2/profile-review/workplace-company/${encodeURIComponent(userId)}`,
+		);
+		return res.data;
+	},
+
+	// type: 대기 목록 행의 서류 종류(대학/직장). 없으면 서버 기본값(대학)으로 처리된다.
+	// options.reviewTarget: 큐 항목에서 받은 reviewTarget을 그대로 전달한다. 기존 외부 경로는 생략 가능.
+	rejectUniversityVerification: async (
+		userId: string,
+		type?: VerificationDocumentScope,
+		options?: UniversityVerificationActionOptions,
+	) => {
+		try {
+			const result = await adminPost<{ data: any }>(
+				'/admin/v2/profile-review/university-verification/reject',
+				{
+					userId,
+					...(type ? { type } : {}),
+					...(options?.reviewTarget ? { reviewTarget: options.reviewTarget } : {}),
+				},
+			);
 
 			return result.data;
 		} catch (error: any) {

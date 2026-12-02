@@ -2,6 +2,16 @@
 export { festivalMate } from './festival-mate';
 export { stats } from './dashboard';
 export { userAppearance, userEngagement } from './users';
+export type {
+	VerificationReviewTargetKind,
+	VerificationReviewTarget,
+	VerificationDocumentScope,
+	VerificationQueueType,
+	UniversityVerificationPendingItem,
+	UniversityVerificationPendingResponse,
+	UniversityVerificationActionOptions,
+	WorkplaceCompanyCatalogItem,
+} from './users';
 export { matching, forceMatching } from './matching';
 export { referrals } from './referrals';
 export type { ReferralMode, ReferralOwner, ReferralPreview } from './referrals';

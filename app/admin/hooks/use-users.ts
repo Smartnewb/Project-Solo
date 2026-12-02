@@ -1,5 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import AdminService from '@/app/services/admin';
+import type {
+  VerificationDocumentScope,
+  VerificationQueueType,
+  VerificationReviewTarget,
+} from '@/app/services/admin';
+
+type UniversityVerificationMutationInput =
+  | string
+  | {
+      userId: string;
+      type?: VerificationDocumentScope;
+      reviewTarget?: VerificationReviewTarget;
+      companyName?: string;
+    };
 
 export const usersKeys = {
   all: ['admin', 'users'] as const,
@@ -44,6 +58,7 @@ export function useUniversityVerificationPendingUsers(params: {
   limit?: number;
   name?: string;
   university?: string;
+  queue?: VerificationQueueType;
 }) {
   return useQuery({
     queryKey: [...usersKeys.appearance(), 'universityVerificationPending', params],
@@ -106,6 +121,7 @@ export function useUniversityVerificationPending(params: {
   limit?: number;
   name?: string;
   university?: string;
+  queue?: VerificationQueueType;
 }) {
   return useQuery({
     queryKey: [...usersKeys.appearance(), 'universityPending', params],
@@ -433,7 +449,19 @@ export function useResetPassword() {
 export function useApproveUniversityVerification() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (userId: string) => AdminService.userAppearance.approveUniversityVerification(userId),
+    mutationFn: (input: UniversityVerificationMutationInput) =>
+      typeof input === 'string'
+        ? AdminService.userAppearance.approveUniversityVerification(input)
+        : AdminService.userAppearance.approveUniversityVerification(
+            input.userId,
+            input.type,
+            input.reviewTarget || input.companyName
+              ? {
+                  ...(input.reviewTarget ? { reviewTarget: input.reviewTarget } : {}),
+                  ...(input.companyName ? { companyName: input.companyName } : {}),
+                }
+              : undefined,
+          ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [...usersKeys.appearance(), 'universityVerificationPending'] });
       qc.invalidateQueries({ queryKey: [...usersKeys.appearance(), 'universityPending'] });
@@ -444,7 +472,14 @@ export function useApproveUniversityVerification() {
 export function useRejectUniversityVerification() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (userId: string) => AdminService.userAppearance.rejectUniversityVerification(userId),
+    mutationFn: (input: UniversityVerificationMutationInput) =>
+      typeof input === 'string'
+        ? AdminService.userAppearance.rejectUniversityVerification(input)
+        : AdminService.userAppearance.rejectUniversityVerification(
+            input.userId,
+            input.type,
+            input.reviewTarget ? { reviewTarget: input.reviewTarget } : undefined,
+          ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [...usersKeys.appearance(), 'universityVerificationPending'] });
       qc.invalidateQueries({ queryKey: [...usersKeys.appearance(), 'universityPending'] });
