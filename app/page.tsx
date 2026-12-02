@@ -1,24 +1,34 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-
-function getSafeRedirectPath(value: string | null) {
-  if (!value) return '/admin/dashboard';
-  if (!value.startsWith('/admin')) return '/admin/dashboard';
-  if (value.startsWith('//')) return '/admin/dashboard';
-  return value;
-}
+import { DEFAULT_ADMIN_HOME, getSafeAdminRedirectPath } from '@/shared/auth/admin-redirect';
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = getSafeRedirectPath(searchParams.get('next'));
+  const redirectPath = getSafeAdminRedirectPath(searchParams.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/admin/session')
+      .then((res) => {
+        if (!cancelled && res.ok) {
+          router.replace(redirectPath);
+        }
+      })
+      .catch(() => {
+        // 세션 조회 실패 시 수동 로그인 폼 유지
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [redirectPath, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,7 +50,7 @@ function AdminLoginForm() {
         throw new Error(body?.error || '로그인에 실패했습니다.');
       }
 
-      router.push(redirectPath);
+      router.replace(redirectPath);
     } catch (err: unknown) {
       if (err instanceof TypeError && err.message.includes('fetch')) {
         setError('네트워크 연결을 확인해주세요.');
@@ -60,7 +70,7 @@ function AdminLoginForm() {
         <div className="mb-8 text-center">
           <h1 className="text-[28px] font-bold leading-[1.43] text-[#222222]">Sometime</h1>
           <p className="mt-2 text-base text-[#6a6a6a]">관리자 대시보드</p>
-          {redirectPath !== '/admin/dashboard' && (
+          {redirectPath !== DEFAULT_ADMIN_HOME && (
             <p className="mt-3 rounded-full bg-[#f7f7f7] px-3 py-1 text-sm text-[#3f3f3f]">
               로그인 후 요청한 관리자 화면으로 이동합니다.
             </p>

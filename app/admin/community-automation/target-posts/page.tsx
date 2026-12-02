@@ -1,7 +1,8 @@
 'use client';
 import { Button, Spinner, Chip, Modal, Tabs, Drawer, TextField, Label, Input, TextArea, Select, ListBox, Checkbox } from '@heroui/react';
 import { Sparkles as AutoAwesomeIcon, CircleCheck as CheckCircleOutlineIcon, MessageSquare as ChatBubbleOutlineIcon, NotebookPen as EditNoteIcon, Heart as FavoriteBorderIcon, Flag as FlagOutlinedIcon, RotateCcw as RestartAltIcon, SlidersHorizontal as TuneIcon, Eye as VisibilityOutlinedIcon, Flame as WhatshotIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { CreateActivityBody, CreateActivityResult, CommunityAutomationCategoryOption, Content, ContentStatus, ScheduledCommentTimelineItem, TargetPostDetail, TargetPostListQuery, TargetPostOpsQueue, TargetPostSummary, } from '@/app/services/admin/community-automation';
 import type { GhostCommentBody, GhostLikeBody } from '@/app/services/community';
 import communityService from '@/app/services/community';
@@ -151,7 +152,10 @@ function getOpsQueueColor(queue: TargetPostOpsQueue | null | undefined) {
             return { bg: '#F8F9FA', fg: '#4E5968', border: '#E5E8EB' };
     }
 }
-export default function TargetPostsPage() {
+function TargetPostsPageContent() {
+    const searchParams = useSearchParams();
+    const deepLinkedArticleId = searchParams?.get('articleId')?.trim() || null;
+    const lastOpenedDeepLinkArticleIdRef = useRef<string | null>(null);
     const confirm = useConfirm();
     const toast = useToast();
     // 에러는 페이지 배너와 함께 토스트로도 알린다 (드로어/모달에 가려져 보이지 않기 때문).
@@ -211,6 +215,17 @@ export default function TargetPostsPage() {
     useEffect(() => {
         load();
     }, [load]);
+    useEffect(() => {
+        if (!deepLinkedArticleId) {
+            lastOpenedDeepLinkArticleIdRef.current = null;
+            return;
+        }
+        if (lastOpenedDeepLinkArticleIdRef.current === deepLinkedArticleId) {
+            return;
+        }
+        lastOpenedDeepLinkArticleIdRef.current = deepLinkedArticleId;
+        void openDetail(deepLinkedArticleId);
+    }, [deepLinkedArticleId]);
     useEffect(() => {
         setSelectedIds([]);
     }, [
@@ -1155,4 +1170,12 @@ export default function TargetPostsPage() {
 				</Modal.Footer>
 			</Modal.Dialog></Modal.Container></Modal.Backdrop>
 		</div>);
+}
+
+export default function TargetPostsPage() {
+    return (
+        <Suspense fallback={<div className="flex justify-center py-12"><Spinner aria-label="타겟 게시글 불러오는 중" /></div>}>
+            <TargetPostsPageContent />
+        </Suspense>
+    );
 }

@@ -38,7 +38,23 @@ type DecoratedChatRoom = Omit<ChatRoom, 'sessionType' | 'ghostChatSessionId'> & 
   ghostChatSessionId: string | null;
 };
 
-export default function ChatManagementTab() {
+export interface ChatManagementTabProps {
+  initialChatRoomId?: string | null;
+}
+
+function buildDeepLinkPlaceholderRoom(chatRoomId: string): ChatRoom {
+  return {
+    id: chatRoomId,
+    male: { id: '', name: '', profileImage: '' },
+    female: { id: '', name: '', profileImage: '' },
+    isActive: true,
+    lastMessageAt: null,
+    createdAt: '',
+  };
+}
+
+export default function ChatManagementTab({ initialChatRoomId = null }: ChatManagementTabProps = {}) {
+  const lastOpenedDeepLinkRoomIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [chatRooms, setChatRooms] = useState<ChatRoom[]>([]);
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>('user');
@@ -346,6 +362,31 @@ export default function ChatManagementTab() {
   }, []);
 
   useEffect(() => {
+    const roomId = initialChatRoomId?.trim() || null;
+    if (!roomId) {
+      lastOpenedDeepLinkRoomIdRef.current = null;
+      return;
+    }
+    if (lastOpenedDeepLinkRoomIdRef.current === roomId) {
+      return;
+    }
+    lastOpenedDeepLinkRoomIdRef.current = roomId;
+    const matched = chatRooms.find((room) => room.id === roomId);
+    setSelectedChatRoom(matched ?? buildDeepLinkPlaceholderRoom(roomId));
+    setChatDetailOpen(true);
+    setChatMessages([]);
+    void fetchChatMessages(roomId);
+  }, [initialChatRoomId]);
+
+  useEffect(() => {
+    const roomId = initialChatRoomId?.trim() || null;
+    if (!roomId) return;
+    const matched = chatRooms.find((room) => room.id === roomId);
+    if (!matched) return;
+    setSelectedChatRoom((prev) => (prev && prev.id === roomId && !prev.male.id ? matched : prev));
+  }, [chatRooms, initialChatRoomId]);
+
+  useEffect(() => {
     void fetchPreviewMessagesForRooms(visibleChatRooms);
   }, [visibleChatRooms]);
 
@@ -397,12 +438,18 @@ export default function ChatManagementTab() {
     </section>
     <Modal.Backdrop isOpen={chatDetailOpen} onOpenChange={setChatDetailOpen}><Modal.Container size="lg"><Modal.Dialog style={{width:"100%",maxWidth:900,minWidth:0}}><Modal.Header className="flex items-center justify-between flex-row flex-wrap gap-3"><Modal.Heading>채팅 상세</Modal.Heading><Button isIconOnly variant="tertiary" aria-label="채팅 상세 닫기" onPress={() => setChatDetailOpen(false)}><X size={18} /></Button></Modal.Header>
       <Modal.Body className="space-y-3">{selectedChatRoom && <>
-        <div className="flex flex-wrap justify-between gap-3 rounded-lg bg-gray-50 p-3">{[selectedChatRoom.male,selectedChatRoom.female].map(user => <div key={user.id} className="flex items-center gap-2"><Avatar><Avatar.Image src={getRepresentativePhoto(user)} alt="" /><Avatar.Fallback>{user.name?.charAt(0)}</Avatar.Fallback></Avatar><p className="text-sm font-semibold">{user.name}</p><Button variant="secondary" size="sm" aria-label={`${user.name} 프로필`} onPress={() => void handleUserClick(user.id)}><UserRound size={16} />프로필</Button></div>)}<Chip size="sm" variant="soft">{selectedChatRoom.isActive ? '활성' : '비활성'}</Chip></div>
-        <p className="text-xs text-gray-600">생성일: {formatDate(selectedChatRoom.createdAt)}{selectedChatRoom.lastMessageAt && ` · 마지막 메시지: ${formatDate(selectedChatRoom.lastMessageAt)}`}</p>
+        {selectedChatRoom.male.id || selectedChatRoom.female.id ? (
+          <div className="flex flex-wrap justify-between gap-3 rounded-lg bg-gray-50 p-3">{[selectedChatRoom.male,selectedChatRoom.female].filter(user => Boolean(user.id)).map(user => <div key={user.id} className="flex items-center gap-2"><Avatar><Avatar.Image src={getRepresentativePhoto(user)} alt="" /><Avatar.Fallback>{user.name?.charAt(0)}</Avatar.Fallback></Avatar><p className="text-sm font-semibold">{user.name}</p><Button variant="secondary" size="sm" aria-label={`${user.name} 프로필`} onPress={() => void handleUserClick(user.id)}><UserRound size={16} />프로필</Button></div>)}<Chip size="sm" variant="soft">{selectedChatRoom.isActive ? '활성' : '비활성'}</Chip></div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 p-3 text-xs text-gray-600"><span>채팅방 ID: <code className="font-mono">{selectedChatRoom.id}</code></span></div>
+        )}
+        {selectedChatRoom.createdAt && <p className="text-xs text-gray-600">생성일: {formatDate(selectedChatRoom.createdAt)}{selectedChatRoom.lastMessageAt && ` · 마지막 메시지: ${formatDate(selectedChatRoom.lastMessageAt)}`}</p>}
         <div ref={messagesContainerRef} className="h-96 overflow-auto p-1">{messagesLoading ? <div role="status" aria-label="메시지 불러오는 중" className="flex h-full items-center justify-center"><Spinner /></div> : messagesError ? <div role="alert" className="flex flex-col items-center gap-3 py-12 text-center text-red-600"><p>{messagesError}</p><Button variant="secondary" onPress={() => void fetchChatMessages(selectedChatRoom.id)}>다시 시도</Button></div> : !chatMessages.length ? <p className="py-12 text-center text-gray-600">메시지가 없습니다.</p> : <ul className="space-y-3">{chatMessages.map(message => {
           if (message.senderId === 'system') return <li key={message.id} className="text-center"><Chip size="sm" variant="soft">{message.content}</Chip></li>;
-          const male=message.senderId === selectedChatRoom.male.id;
-          const sender=male ? selectedChatRoom.male : selectedChatRoom.female;
+          const male = selectedChatRoom.male.id ? message.senderId === selectedChatRoom.male.id : true;
+          const sender = selectedChatRoom.male.id
+            ? (male ? selectedChatRoom.male : selectedChatRoom.female)
+            : { id: message.senderId, name: message.senderName, profileImage: '' };
           return <li key={message.id} className={`flex items-start gap-2 ${male ? '' : 'flex-row-reverse'}`}>
             <Button isIconOnly variant="tertiary" aria-label={`${message.senderName} 프로필 사진`} onPress={() => void handleUserClick(message.senderId)}><Avatar size="sm"><Avatar.Image src={getRepresentativePhoto(sender)} alt="" /><Avatar.Fallback>{sender.name?.charAt(0)}</Avatar.Fallback></Avatar></Button>
             <div className={`max-w-[75%] space-y-1 ${male ? 'text-left' : 'text-right'}`}><Button size="sm" variant="tertiary" onPress={() => void handleUserClick(message.senderId)}>{message.senderName}</Button><div className="space-y-2 rounded-lg border bg-gray-50 p-3 text-sm">

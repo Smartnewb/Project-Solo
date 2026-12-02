@@ -1,7 +1,7 @@
 "use client";
 import { Alert, Separator, Spinner, Tabs } from "@heroui/react";
 
-import { useState, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useAppearanceGradeStats } from "@/app/admin/hooks";
@@ -12,8 +12,11 @@ import UnclassifiedUsersPanel from "@/components/admin/appearance/UnclassifiedUs
 import DuplicatePhoneUsersPanel from "@/components/admin/appearance/DuplicatePhoneUsersPanel";
 import VerifiedUsersPanel from "@/components/admin/appearance/VerifiedUsersPanel";
 import UniversityVerificationPendingPanel from "@/components/admin/appearance/UniversityVerificationPendingPanel";
-import UserDetailModal from "@/components/admin/appearance/UserDetailModal";
+import UserDetailModal, { type UserDetail } from "@/components/admin/appearance/UserDetailModal";
 import { appearanceGradeEventBus } from "./event-bus";
+
+// 참조를 고정해 재렌더 시 UserDetailModal 내부 조회 결과가 빈 객체로 덮이지 않게 한다.
+const EMPTY_USER_DETAIL = {} as UserDetail;
 
 function AppearanceGradePageContent() {
   const searchParams = useSearchParams();
@@ -159,7 +162,7 @@ function AppearanceGradePageContent() {
           userId={linkedUserId}
           open
           onClose={closeLinkedUser}
-          userDetail={{} as any}
+          userDetail={EMPTY_USER_DETAIL}
           loading={false}
           error={null}
         />
@@ -169,5 +172,15 @@ function AppearanceGradePageContent() {
 }
 
 export default function AppearanceGradePage() {
-  return <AppearanceGradePageContent />;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex justify-center p-8">
+          <Spinner aria-label="불러오는 중" />
+        </div>
+      }
+    >
+      <AppearanceGradePageContent />
+    </Suspense>
+  );
 }

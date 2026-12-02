@@ -1,7 +1,8 @@
 'use client';
 import { Button, Spinner, Chip, Modal, TextField, Label, Input, TextArea, Select, ListBox } from '@heroui/react';
 import { WandSparkles as AutoFixHighIcon, CircleCheck as CheckCircleIcon, Trash2 as DeleteOutlineIcon, Gavel as GavelIcon, RefreshCw as RefreshIcon, Save as SaveIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useLoveCourtMutations, useLoveCourtSubmission, useLoveCourtSubmissions, } from '@/app/admin/hooks';
 import type { LoveCourtOptionStatus, LoveCourtSubmission, LoveCourtSubmissionStatus, UpdateLoveCourtOptionCandidateBody, } from '@/app/services/admin/love-court';
 import { getAdminErrorMessage } from '@/shared/lib/http/admin-fetch';
@@ -109,7 +110,9 @@ function OptionStatusChip({ status }: {
 }
 // 운영자가 확인 후 수정할 수 있는 삭제 사유 초안 (자동 전송되지 않고 입력창에 미리 채워진다).
 const DEFAULT_DELETE_REASON = '운영자 검수 기준에 따라 공개하지 않음';
-export default function LoveCourtAdminPage() {
+function LoveCourtAdminContent() {
+    const searchParams = useSearchParams();
+    const deepLinkedSubmissionId = searchParams?.get('submissionId')?.trim() || null;
     const confirm = useConfirm();
     const toast = useToast();
     function fail(message: string) {
@@ -117,8 +120,10 @@ export default function LoveCourtAdminPage() {
         toast.error(message);
     }
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-    const [optionStatusFilter, setOptionStatusFilter] = useState<OptionStatusFilter>('review_required');
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [optionStatusFilter, setOptionStatusFilter] = useState<OptionStatusFilter>(
+        deepLinkedSubmissionId ? 'all' : 'review_required',
+    );
+    const [selectedId, setSelectedId] = useState<string | null>(deepLinkedSubmissionId);
     const [editOptions, setEditOptions] = useState<UpdateLoveCourtOptionCandidateBody[]>([]);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleteReason, setDeleteReason] = useState('');
@@ -144,10 +149,15 @@ export default function LoveCourtAdminPage() {
         mutations.deleteSubmission.isPending ||
         mutations.generateVerdict.isPending;
     useEffect(() => {
-        if (selectedId && submissions.some((submission) => submission.id === selectedId))
+        if (!deepLinkedSubmissionId) return;
+        setOptionStatusFilter('all');
+        setSelectedId(deepLinkedSubmissionId);
+    }, [deepLinkedSubmissionId]);
+    useEffect(() => {
+        if (selectedId && (selectedId === deepLinkedSubmissionId || submissions.some((submission) => submission.id === selectedId)))
             return;
         setSelectedId(submissions[0]?.id ?? null);
-    }, [selectedId, submissions]);
+    }, [deepLinkedSubmissionId, selectedId, submissions]);
     useEffect(() => {
         if (!selected?.options) {
             setEditOptions([]);
@@ -511,4 +521,12 @@ export default function LoveCourtAdminPage() {
 				</Modal.Footer>
 			</Modal.Dialog></Modal.Container></Modal.Backdrop>
 		</div>);
+}
+
+export default function LoveCourtAdminPage() {
+    return (
+        <Suspense fallback={<div className="flex justify-center py-12"><Spinner aria-label="연애재판소 불러오는 중" /></div>}>
+            <LoveCourtAdminContent />
+        </Suspense>
+    );
 }

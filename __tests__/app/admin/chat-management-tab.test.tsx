@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import ChatManagementTab from '@/app/admin/chat/components/ChatManagementTab';
 
 const mockGetChatRooms = jest.fn();
+const mockGetChatMessages = jest.fn();
 
 const buildChatRoom = (id: string) => ({
   id,
@@ -19,7 +20,7 @@ jest.mock('@/app/services/chat', () => {
     __esModule: true,
     default: {
       getChatRooms: (...args: any[]) => mockGetChatRooms(...args),
-      getChatMessages: jest.fn().mockResolvedValue({ messages: [] }),
+      getChatMessages: (...args: any[]) => mockGetChatMessages(...args),
       exportChatsToCsv: jest.fn().mockResolvedValue(undefined),
     },
   };
@@ -42,6 +43,8 @@ jest.mock('@/components/admin/appearance/UserDetailModal', () => ({
 describe('ChatManagementTab preset pagination bug', () => {
   beforeEach(() => {
     mockGetChatRooms.mockReset();
+    mockGetChatMessages.mockReset();
+    mockGetChatMessages.mockResolvedValue({ messages: [] });
     mockGetChatRooms.mockResolvedValue({
       chatRooms: Array.from({ length: 20 }, (_, i) => buildChatRoom(`room-${i}`)),
       total: 60,
@@ -93,4 +96,32 @@ describe('ChatManagementTab preset pagination bug', () => {
     );
     expect(staleCalls).toHaveLength(0);
   }, 15000);
+
+  it('auto-opens chat detail modal and fetches messages when initialChatRoomId is provided', async () => {
+    mockGetChatMessages.mockResolvedValue({
+      messages: [
+        {
+          id: 'msg-1',
+          senderId: 'm',
+          senderName: 'M',
+          content: '슬랙 딥링크 테스트 메시지',
+          messageType: 'text',
+          mediaUrl: null,
+          createdAt: '2024-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    render(<ChatManagementTab initialChatRoomId="deep-room-999" />);
+
+    await waitFor(() => {
+      expect(mockGetChatMessages).toHaveBeenCalledWith(
+        expect.objectContaining({ chatRoomId: 'deep-room-999', limit: 50 }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('슬랙 딥링크 테스트 메시지')).toBeInTheDocument();
+    });
+  });
 });

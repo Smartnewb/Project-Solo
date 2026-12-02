@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getIronSession } from 'iron-session';
 import { sessionOptions, type AdminSessionMeta } from './shared/auth/session-config';
+import { buildAdminLoginUrl, resolveLegacyAdminPath } from './shared/auth/admin-redirect';
 import { buildContentSecurityPolicy } from './shared/lib/csp';
 
 export async function middleware(request: NextRequest) {
@@ -24,6 +25,18 @@ export async function middleware(request: NextRequest) {
     return nextWithCsp();
   }
 
+  const legacyTarget = resolveLegacyAdminPath(pathname, request.nextUrl.search);
+  if (legacyTarget) {
+    const response = nextWithCsp();
+    const session = await getIronSession<AdminSessionMeta>(request, response, sessionOptions);
+
+    if (!session.id) {
+      return NextResponse.redirect(new URL(buildAdminLoginUrl(legacyTarget), request.url));
+    }
+
+    return NextResponse.redirect(new URL(legacyTarget, request.url));
+  }
+
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     // 쿠키 존재 여부가 아니라 iron-session 암호(AES-GCM + 서명)를 실제로
     // 복호화/검증한다. 임의 값(admin_session_meta=x)은 복호화 실패 → redirect.
@@ -31,9 +44,8 @@ export async function middleware(request: NextRequest) {
     const session = await getIronSession<AdminSessionMeta>(request, response, sessionOptions);
 
     if (!session.id) {
-      const loginUrl = new URL('/', request.url);
-      loginUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
-      return NextResponse.redirect(loginUrl);
+      const target = `${pathname}${request.nextUrl.search}`;
+      return NextResponse.redirect(new URL(buildAdminLoginUrl(target), request.url));
     }
 
     return response;

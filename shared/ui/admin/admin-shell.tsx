@@ -15,6 +15,7 @@ import {
 	getStoredAdminRefreshToken,
 	setStoredAdminRefreshToken,
 } from "@/shared/auth/admin-auth-contract";
+import { buildAdminLoginUrl } from "@/shared/auth/admin-redirect";
 import { ADMIN_COUNTRY_STORAGE_KEY, CountryProvider } from "@/contexts/CountryContext";
 import { AdminErrorBoundary } from "./admin-error-boundary";
 import { ToastProvider, ToastContainer } from "@/shared/ui/admin/toast";
@@ -57,7 +58,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
 					setSession(data);
 				} else if (res.status === 401 || res.status === 403) {
 					setError("Authentication required");
-					router.push("/");
+					const currentPath =
+						typeof window !== "undefined"
+							? `${window.location.pathname}${window.location.search}`
+							: null;
+					router.replace(buildAdminLoginUrl(currentPath));
 				} else {
 					setError("세션 확인 실패 (서버 오류). 페이지를 새로고침하세요.");
 				}

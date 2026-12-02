@@ -1,7 +1,8 @@
 "use client";
 import { Button, Spinner, Chip, Modal, Tabs, TextField, Label, Input, Select, ListBox } from '@heroui/react';
 import { Search as SearchIcon, X as CloseIcon, ListFilter as FilterListIcon, RefreshCw as RefreshIcon } from 'lucide-react';
-import { useState, useEffect, useMemo } from "react";
+import { Suspense, useState, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import AdminService, { PendingUsersFilter } from "@/app/services/admin";
 import UserTableList from "./components/UserTableList";
 import ImageReviewPanel from "./components/ImageReviewPanel";
@@ -159,6 +160,10 @@ function TabPanel({ children, value, index, ...other }: TabPanelProps) {
     </div>);
 }
 function ProfileReviewV2Content() {
+    const searchParams = useSearchParams();
+    const deepLinkedProfileImageId = searchParams?.get("profileImageId")?.trim() || null;
+    const handledDeepLinkImageIdRef = useRef<string | null>(null);
+    const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
     const { individualOptions } = useClusterOptions();
     const REGION_OPTIONS = useMemo(() => individualOptions.filter(opt => opt.value !== 'ALL'), [individualOptions]);
     const [activeTab, setActiveTab] = useState(0);
@@ -196,6 +201,28 @@ function ProfileReviewV2Content() {
     useEffect(() => {
         fetchPendingUsers();
     }, []);
+    useEffect(() => {
+        if (!deepLinkedProfileImageId) {
+            handledDeepLinkImageIdRef.current = null;
+            setDeepLinkNotice(null);
+            return;
+        }
+        if (loading || handledDeepLinkImageIdRef.current === deepLinkedProfileImageId) {
+            return;
+        }
+        const matched = users.find((user) =>
+            (user.pendingImages || []).some((img) => img.id === deepLinkedProfileImageId)
+        );
+        handledDeepLinkImageIdRef.current = deepLinkedProfileImageId;
+        if (matched) {
+            setSelectedUser(matched);
+            setDeepLinkNotice(null);
+        } else {
+            setDeepLinkNotice(
+                "요청한 사진이 현재 심사 대기 첫 페이지에 없거나 이미 처리되었습니다. 심사 이력 탭에서 확인할 수 있습니다."
+            );
+        }
+    }, [deepLinkedProfileImageId, loading, users]);
     const extractImageIdFromUrl = (url: string): string => {
         const matches = url.match(/\/([0-9a-f-]+)\.(jpg|jpeg|png|gif|webp)$/i);
         return matches
@@ -626,6 +653,11 @@ function ProfileReviewV2Content() {
         </div>
       </div>
 
+      {deepLinkNotice && (<aside role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" style={{ marginBottom: 16 }}>
+          <span>{deepLinkNotice}</span>
+          <Button size="sm" variant="secondary" onPress={() => setActiveTab(1)}>심사 이력 보기</Button>
+        </aside>)}
+
       {error && (<aside role="alert" className="rounded-lg border p-3" style={{ marginBottom: 16 }}>
           {error}
         </aside>)}
@@ -670,5 +702,9 @@ function ProfileReviewV2Content() {
     </div>);
 }
 export default function ProfileReviewV2() {
-    return <ProfileReviewV2Content></ProfileReviewV2Content>;
+    return (
+        <Suspense fallback={<div className="flex justify-center py-12"><Spinner aria-label="프로필 심사 불러오는 중" /></div>}>
+            <ProfileReviewV2Content></ProfileReviewV2Content>
+        </Suspense>
+    );
 }

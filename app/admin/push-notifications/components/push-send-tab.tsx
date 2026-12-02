@@ -205,7 +205,9 @@ export function PushSendTab() {
         catch (error: any) {
             if (error?.response?.status === 401) {
                 toast.error('인증이 만료되었습니다. 다시 로그인해주세요.');
-                window.location.href = '/';
+                const nextPath = `${window.location.pathname}${window.location.search}`;
+                const safeNext = nextPath.startsWith('/admin/') ? `/?next=${encodeURIComponent(nextPath)}` : '/';
+                window.location.href = safeNext;
             }
             else {
                 const errorMessage = error?.response?.data?.message || error?.response?.data?.error || '푸시 알림 발송에 실패했습니다.';
