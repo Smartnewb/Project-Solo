@@ -8,7 +8,7 @@ async function loginAsAdmin(page: import('@playwright/test').Page) {
   await page.fill('input[type="email"], input[name="email"]', ADMIN_EMAIL);
   await page.fill('input[type="password"], input[name="password"]', ADMIN_PASSWORD);
   await page.click('button[type="submit"]');
-  await page.waitForURL('**/admin/dashboard', { timeout: 15000 });
+  await page.waitForURL('**/admin/support-chat', { timeout: 15000 });
 }
 
 test.describe('Admin Users Page E2E', () => {

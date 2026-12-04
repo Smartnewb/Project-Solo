@@ -4,7 +4,7 @@ const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'admin@test.com';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'admin1234';
 
 test.describe('Admin Authentication E2E', () => {
-  test('로그인 → 대시보드 정상 진입', async ({ page }) => {
+  test('로그인 → 고객상담 기본 화면 정상 진입', async ({ page }) => {
     await page.goto('/');
 
     // Fill login form
@@ -12,9 +12,9 @@ test.describe('Admin Authentication E2E', () => {
     await page.fill('input[type="password"], input[name="password"]', ADMIN_PASSWORD);
     await page.click('button[type="submit"]');
 
-    // Should redirect to admin dashboard
-    await page.waitForURL('**/admin/dashboard', { timeout: 15000 });
-    await expect(page.locator('text=관리자 대시보드')).toBeVisible({ timeout: 10000 });
+    // Should redirect to default admin home (/admin/support-chat)
+    await page.waitForURL('**/admin/support-chat', { timeout: 15000 });
+    await expect(page.locator('a[href="/admin/support-chat"]').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('비로그인 상태에서 /admin/* 접근 시 리다이렉트', async ({ page }) => {
@@ -22,7 +22,7 @@ test.describe('Admin Authentication E2E', () => {
     await page.context().clearCookies();
 
     // Try to access admin page directly
-    await page.goto('/admin/dashboard');
+    await page.goto('/admin/support-chat');
 
     // Should redirect to login page (root)
     await page.waitForURL(/^\/$|\/login/, { timeout: 10000 });
@@ -41,9 +41,9 @@ test.describe('Admin Authentication E2E', () => {
     await page.fill('input[type="password"], input[name="password"]', NON_ADMIN_PASSWORD!);
     await page.click('button[type="submit"]');
 
-    // Should NOT end up on admin dashboard
+    // Should NOT end up on admin home
     await page.waitForTimeout(3000);
-    expect(page.url()).not.toContain('/admin/dashboard');
+    expect(page.url()).not.toContain('/admin/support-chat');
   });
 
   test('로그아웃 후 로그인 페이지로 이동', async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe('Admin Authentication E2E', () => {
     await page.fill('input[type="email"], input[name="email"]', ADMIN_EMAIL);
     await page.fill('input[type="password"], input[name="password"]', ADMIN_PASSWORD);
     await page.click('button[type="submit"]');
-    await page.waitForURL('**/admin/dashboard', { timeout: 15000 });
+    await page.waitForURL('**/admin/support-chat', { timeout: 15000 });
 
     // Click logout button
     await page.click('text=로그아웃');
@@ -61,7 +61,7 @@ test.describe('Admin Authentication E2E', () => {
     await page.waitForURL(/^\/$|\/login/, { timeout: 10000 });
 
     // Verify admin pages are no longer accessible
-    await page.goto('/admin/dashboard');
+    await page.goto('/admin/support-chat');
     await page.waitForURL(/^\/$|\/login/, { timeout: 10000 });
   });
 
@@ -71,7 +71,7 @@ test.describe('Admin Authentication E2E', () => {
     await page.fill('input[type="email"], input[name="email"]', ADMIN_EMAIL);
     await page.fill('input[type="password"], input[name="password"]', ADMIN_PASSWORD);
     await page.click('button[type="submit"]');
-    await page.waitForURL('**/admin/dashboard', { timeout: 15000 });
+    await page.waitForURL('**/admin/support-chat', { timeout: 15000 });
 
     // Get current cookies
     const cookies = await context.cookies();
@@ -84,16 +84,16 @@ test.describe('Admin Authentication E2E', () => {
     await context.clearCookies({ name: 'admin_access_token' });
 
     // Navigate to trigger session check with only refresh token
-    await page.goto('/admin/dashboard');
+    await page.goto('/admin/support-chat');
 
-    // If refresh works, should still be on dashboard (not redirected to login)
+    // If refresh works, should still be on admin home (not redirected to login)
     await page.waitForTimeout(5000);
     const url = page.url();
 
-    // Either stays on dashboard (refresh succeeded) or goes to login (refresh failed)
+    // Either stays on admin home (refresh succeeded) or goes to login (refresh failed)
     // Both are valid outcomes depending on the test environment
-    if (url.includes('/admin/dashboard')) {
-      await expect(page.locator('text=관리자 대시보드')).toBeVisible();
+    if (url.includes('/admin/support-chat')) {
+      await expect(page.locator('a[href="/admin/support-chat"]').first()).toBeVisible();
     }
     // If redirected to login, refresh token may have expired in test env - that's OK
   });

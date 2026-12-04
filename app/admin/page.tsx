@@ -2,12 +2,13 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { DEFAULT_ADMIN_HOME } from '@/shared/auth/admin-redirect';
 
 export default function AdminIndex() {
   const router = useRouter();
 
   useEffect(() => {
-    router.push('/admin/dashboard');
+    router.replace(DEFAULT_ADMIN_HOME);
   }, [router]);
 
   return (

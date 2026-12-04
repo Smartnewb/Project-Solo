@@ -1,10 +1,14 @@
-export const DEFAULT_ADMIN_HOME = '/admin/dashboard';
+export const DEFAULT_ADMIN_HOME = '/admin/support-chat';
 
 /**
- * 슬랙 등 외부 알림에 남아 있는 구 어드민 경로(/support/<id> 등)를
+ * 슬랙 등 외부 알림·북마크에 남아 있는 구 어드민 경로(/support/<id>, /admin/dashboard 등)를
  * 현재 App Router 경로(/admin/...)로 변환한다.
  */
 export function resolveLegacyAdminPath(pathname: string, search = ''): string | null {
+  if (pathname === '/admin/dashboard' || pathname === '/admin/dashboard/') {
+    return DEFAULT_ADMIN_HOME;
+  }
+
   if (pathname === '/support' || pathname === '/support/') {
     return `/admin/support-chat${search}`;
   }

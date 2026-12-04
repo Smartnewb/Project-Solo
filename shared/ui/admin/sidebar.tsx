@@ -61,7 +61,6 @@ export const NAV_CATEGORIES: NavCategory[] = [
 		icon: "📊",
 		label: "대시보드",
 		items: [
-			{ href: "/admin/dashboard", label: "대시보드" },
 			{ href: "/admin/app-reviews", label: "앱 리뷰 관리" },
 		],
 	},

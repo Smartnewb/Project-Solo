@@ -1,4 +1,6 @@
-import DashboardV2 from "./dashboard-v2";
+import { redirect } from "next/navigation";
+import { DEFAULT_ADMIN_HOME } from "@/shared/auth/admin-redirect";
+
 export default function DashboardPage() {
-	return <DashboardV2 />;
+	redirect(DEFAULT_ADMIN_HOME);
 }

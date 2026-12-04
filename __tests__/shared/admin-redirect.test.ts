@@ -29,6 +29,13 @@ describe('admin-redirect', () => {
       );
     });
 
+    it('maps removed /admin/dashboard path to DEFAULT_ADMIN_HOME (/admin/support-chat)', () => {
+      expect(DEFAULT_ADMIN_HOME).toBe('/admin/support-chat');
+      expect(resolveLegacyAdminPath('/admin/dashboard')).toBe('/admin/support-chat');
+      expect(resolveLegacyAdminPath('/admin/dashboard/')).toBe('/admin/support-chat');
+      expect(getSafeAdminRedirectPath('/admin/dashboard')).toBe('/admin/support-chat');
+    });
+
     it('returns null for non-legacy paths', () => {
       expect(resolveLegacyAdminPath('/admin/reports')).toBeNull();
       expect(resolveLegacyAdminPath('/unknown')).toBeNull();
@@ -74,6 +81,7 @@ describe('admin-redirect', () => {
     });
 
     it('returns bare / for home or invalid paths', () => {
+      expect(buildAdminLoginUrl('/admin/support-chat')).toBe('/');
       expect(buildAdminLoginUrl('/admin/dashboard')).toBe('/');
       expect(buildAdminLoginUrl('/admin')).toBe('/');
       expect(buildAdminLoginUrl('')).toBe('/');
